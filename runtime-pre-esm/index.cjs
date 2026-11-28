@@ -1,4 +1,5 @@
 const electron = require('electron');
+const { extractBaseColor } = require('./color.cjs');
 /**
  * @type {(window) => Record<'interval' | 'overwrite', {install: () => void, uninstall: () => void>}
  */
@@ -87,21 +88,17 @@ function backgroundMaterialForType(type) {
 }
 
 /**
- * @param {string} hex
- * @returns {{ r: any; g: any; b: any; } | null}
+ * @param {unknown} value
+ * @returns {{ r: number; g: number; b: number } | null}
  */
-function hexToRgb(hex) {
-  // #RGB and #RRGGBBAA are valid colour settings too; the alpha is ignored.
-  var value = String(hex).replace(/^#/, '');
-  if (/^[a-f\d]{3}$/i.test(value)) value = value.replace(/./g, '$&$&');
-  var result = /^([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})(?:[a-f\d]{2})?$/i.exec(value);
-  return result
-    ? {
-      r: parseInt(result[1], 16),
-      g: parseInt(result[2], 16),
-      b: parseInt(result[3], 16),
-    }
-    : null;
+function hexToRgb(value) {
+  const hex = extractBaseColor(value);
+  if (hex === null) return null;
+  return {
+    r: parseInt(hex.slice(0, 2), 16),
+    g: parseInt(hex.slice(2, 4), 16),
+    b: parseInt(hex.slice(4, 6), 16),
+  };
 }
 
 electron.app.on('browser-window-created', (_, window) => {
@@ -128,7 +125,7 @@ electron.app.on('browser-window-created', (_, window) => {
     opacity = app.theme.opacity[app.os];
   }
 
-  const backgroundRGB = (app.config.backgroundOverride && hexToRgb(app.config.backgroundOverride))
+  const backgroundRGB = hexToRgb(app.config.backgroundOverride)
     || hexToRgb(app.theme.background)
     || { r: 0, g: 0, b: 0 };
 
@@ -322,7 +319,7 @@ function styleHTML() {
   }
 
   const themeBackgroundRGB = hexToRgb(app.theme.background) || { r: 0, g: 0, b: 0 };
-  const overrideRGB = app.config.backgroundOverride ? hexToRgb(app.config.backgroundOverride) : null;
+  const overrideRGB = hexToRgb(app.config.backgroundOverride);
   const backgroundRGB = overrideRGB || themeBackgroundRGB;
 
   // When background override is set, recolor the theme CSS so element backgrounds

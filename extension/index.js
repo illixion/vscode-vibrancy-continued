@@ -255,6 +255,8 @@ function patchRelevantConfig() {
   for (const key of Object.keys(config)) {
     if (!settingsOutsidePatch.includes(key)) relevant[key] = config[key];
   }
+  // Reload only when the override would produce a different RGB colour.
+  relevant.backgroundOverride = extractBaseColor(config.get("backgroundOverride"));
   return relevant;
 }
 
@@ -1244,8 +1246,6 @@ function activate(context) {
       opacity = themeConfig.opacity?.[osType] ?? 0.5;
     }
 
-    // The colour picker writes #RRGGBBAA once alpha is changed, and #RGB is
-    // valid too: reduce either to the 6-digit hex the colours are built from.
     const themeBackground = extractBaseColor(vibrancyConfig.get("backgroundOverride"))
       ?? themeConfig.background;
 

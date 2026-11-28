@@ -712,40 +712,28 @@ describe('ALL_VIBRANCY_BG_KEYS', () => {
 // --- extractBaseColor ---
 
 describe('extractBaseColor', () => {
-  it('extracts 6-char hex with #', () => {
-    expect(extractBaseColor('#f6f6f6')).toBe('f6f6f6');
+  it.each([
+    ['#f6f6f6', 'f6f6f6'],
+    ['1e1e1e', '1e1e1e'],
+    ['#1e1e1e80', '1e1e1e'],
+    ['#fFf', 'ffffff'],
+    ['abc', 'aabbcc'],
+    ['#AbC0', 'aabbcc'],
+    ['0fA9', '00ffaa'],
+    ['#F6F6F6', 'f6f6f6'],
+    [' \t#AbCdEf99\r\n', 'abcdef'],
+    ['#0000', '000000'],
+    ['00000000', '000000'],
+  ])('normalizes %j to %s', (value, rgb) => {
+    expect(extractBaseColor(value)).toBe(rgb);
   });
 
-  it('extracts 6-char hex without #', () => {
-    expect(extractBaseColor('1e1e1e')).toBe('1e1e1e');
-  });
-
-  it('strips alpha from 8-char hex', () => {
-    expect(extractBaseColor('#f6f6f6ff')).toBe('f6f6f6');
-    expect(extractBaseColor('#1e1e1e80')).toBe('1e1e1e');
-  });
-
-  it('expands 3-char shorthand hex', () => {
-    expect(extractBaseColor('#fff')).toBe('ffffff');
-    expect(extractBaseColor('abc')).toBe('aabbcc');
-  });
-
-  it('lowercases the result', () => {
-    expect(extractBaseColor('#F6F6F6')).toBe('f6f6f6');
-    expect(extractBaseColor('AABBCC')).toBe('aabbcc');
-  });
-
-  it('returns null for non-string values', () => {
-    expect(extractBaseColor(null)).toBeNull();
-    expect(extractBaseColor(undefined)).toBeNull();
-    expect(extractBaseColor(123)).toBeNull();
-  });
-
-  it('returns null for invalid hex strings', () => {
-    expect(extractBaseColor('red')).toBeNull();
-    expect(extractBaseColor('#gggggg')).toBeNull();
-    expect(extractBaseColor('#12345')).toBeNull();
-    expect(extractBaseColor('')).toBeNull();
+  it.each([
+    null, undefined, 123, 123456, 12345678, true, ['123'], { 0: 'abc' },
+    '', '   ', '#', '##abc', '#12', '#12345', '#1234567', '#123456789',
+    '#gggggg', '#12g8', 'red', '0xabcdef', '#ab c', '#abc\n0', '１２３',
+  ])('rejects %j', (value) => {
+    expect(extractBaseColor(value)).toBeNull();
   });
 });
 
