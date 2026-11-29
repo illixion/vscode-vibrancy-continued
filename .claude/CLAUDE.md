@@ -50,7 +50,7 @@ This is a VSCode extension — no build step required. Load it via F5 (Run Exten
 After making changes, run the unit/integration tests (same as CI minus E2E):
 
 ```sh
-npm install   # ensure deps are up to date
+npm ci        # install exactly what package-lock.json pins
 npm test      # runs `vitest run`
 ```
 

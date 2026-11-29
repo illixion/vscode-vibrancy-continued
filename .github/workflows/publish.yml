@@ -11,18 +11,54 @@ on:
         type: boolean
         default: false
 
-# Least-privilege default for GITHUB_TOKEN. Only the publish job needs write
-# access (it uploads the GitHub release); it sets contents: write at job level.
+# Least-privilege default for GITHUB_TOKEN. Jobs that need more say so at job
+# level. See docs/release-security.md for what each guard is for.
 permissions:
   contents: read
 
 jobs:
+  # Fail before anything is built if the dependencies look wrong. `npm audit`
+  # only knows reported vulnerabilities; audit-lockfile.js looks at what changed
+  # since the last release (swapped tarballs, new install scripts, brand-new
+  # versions, changed publishers). Accepting a finding is a reviewed commit to
+  # scripts/audit-allowlist.json.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0 # tags, to find the previous release
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Check the release is built from the tagged commit
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          tagged=$(git rev-parse "refs/tags/v${version}^{commit}")
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::v${version} does not point at this commit (${GITHUB_SHA}). Run the workflow from the tag's commit."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=high
+      - name: Registry signatures and provenance
+        run: npm audit signatures
+      - name: Changes since the last release
+        run: node scripts/audit-lockfile.js
+
   build-native:
+    needs: audit
     runs-on: ${{ matrix.os }}
     # Explicit caps so a stalled network step can't ride GitHub's 6h ceiling —
     # the Tests workflow lost a full runner-day to exactly that (run 32232380930).
-    # Baseline for this job: ~3-4m.
+    # Baseline for this job: ~3-4m, now with two builds.
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       # Don't cancel the other arch when one fails — we want to see both results.
       fail-fast: false
@@ -33,80 +69,125 @@ jobs:
           - os: windows-11-arm
             arch: arm64
     steps:
-      - uses: actions/checkout@v6
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
-      - name: Install node-addon-api
-        run: npm install node-addon-api
+          node-version-file: .node-version
+      # node-gyp and node-addon-api are pinned devDependencies, so the compiler
+      # driver and headers come from the lockfile. (The windows-2025 image ships
+      # Visual Studio 2026, which needs node-gyp >=12.1.0; see nodejs/node-gyp#3282.)
+      - run: npm ci
       - name: Rename binding.gyp.dist to binding.gyp
         run: mv binding.gyp.dist binding.gyp
         shell: bash
-      # The windows-2025 image ships Visual Studio 2026, which only node-gyp
-      # >=12.1.0 can detect (nodejs/node-gyp#3282). Run it via npx to guarantee
-      # that version regardless of the node-gyp bundled with the runner's npm.
-      - name: Build native modules
-        run: npx -y node-gyp@latest rebuild
-      - name: Copy build output to native/prebuilt
+      # Build twice and require identical bytes. binding.gyp asks the linker for
+      # /Brepro; if something still leaks into the binary (a path, a timestamp)
+      # this fails here, not after a release.
+      - name: Build native module
+        shell: bash
         run: |
+          npx --no-install node-gyp rebuild
           mkdir -p native/prebuilt
           cp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ matrix.arch }}.node
-        shell: bash
+          first=$(sha256sum build/Release/vibrancy.node | cut -d' ' -f1)
+          npx --no-install node-gyp rebuild
+          second=$(sha256sum build/Release/vibrancy.node | cut -d' ' -f1)
+          echo "build 1: $first"
+          echo "build 2: $second"
+          if [ "$first" != "$second" ]; then
+            echo "::error::vibrancy.node is not reproducible (two builds differ)"
+            exit 1
+          fi
+          cmp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ matrix.arch }}.node
+      - name: Attest the native module
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: native/prebuilt/vibrancy-${{ matrix.arch }}.node
       - name: Upload native modules
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.arch }}
           path: native/prebuilt/
+          if-no-files-found: error
 
   publish:
-    needs: build-native
+    needs: [audit, build-native]
     runs-on: ubuntu-latest
     # Baseline ~2-3m. Deliberately not generous: this job pushes to the
     # Marketplace and Open VSX, so a wedged upload should surface fast.
     timeout-minutes: 20
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v6
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version-file: .node-version
       - name: Download native modules (x64)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-x64
           path: native/prebuilt/
       - name: Download native modules (arm64)
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-arm64
           path: native/prebuilt/
-      - name: Install dependencies
-        run: npm install --omit=dev
+      # The attestations were signed by the build jobs of this repository, so a
+      # binary swapped in between the jobs would not verify.
+      - name: Verify native module attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in native/prebuilt/*.node; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml"
+          done
+      # Strictly from the lockfile; lifecycle scripts are off (.npmrc). vsce and
+      # ovsx are pinned devDependencies, not fetched with npx at publish time.
+      - run: npm ci
       - name: Read version from package.json
         id: version
         run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
       - name: Package extension
-        run: npx @vscode/vsce package ${{ inputs.prerelease && '--pre-release' || '' }}
+        run: npx --no-install vsce package ${{ inputs.prerelease && '--pre-release' || '' }} --out "$RUNNER_TEMP/raw.vsix"
+      # Same files, one fixed timestamp (the commit's), so the .vsix itself
+      # rebuilds to the same bytes. scripts/verify-release.js checks that.
+      - name: Make the package reproducible
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          mkdir -p dist
+          node scripts/vsix-tool.js repack "$RUNNER_TEMP/raw.vsix" "dist/vscode-vibrancy-continued-${{ steps.version.outputs.version }}.vsix"
+          node scripts/vsix-tool.js sums "dist/vscode-vibrancy-continued-${{ steps.version.outputs.version }}.vsix" > dist/FILES.sha256
+          (cd dist && sha256sum -- *.vsix > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Attest the package
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: dist/*.vsix
       - name: Upload VSIX package as artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: vscode-vibrancy-continued-v${{ steps.version.outputs.version }}
-          path: "*.vsix"
+          path: dist/
+      # Tokens go in through the environment (vsce reads VSCE_PAT, ovsx reads
+      # OVSX_PAT), never on a command line where a process list or log shows them.
       - name: Publish extension to VSCE
         if: ${{ !inputs.package_only }}
-        run: npx @vscode/vsce publish -p ${{ secrets.VSCE_TOKEN }} --packagePath *.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_TOKEN }}
+        run: npx --no-install vsce publish --packagePath dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
       - name: Publish extension to Open VSX
         if: ${{ !inputs.package_only }}
         env:
-          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
-        run: npx ovsx publish -p $OPEN_VSX_TOKEN --packagePath *.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
+          OVSX_PAT: ${{ secrets.OPEN_VSX_TOKEN }}
+        run: npx --no-install ovsx publish dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
       - name: Upload VSIX to GitHub Release and publish
         if: ${{ !inputs.package_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "v${{ steps.version.outputs.version }}" *.vsix --clobber
+          gh release upload "v${{ steps.version.outputs.version }}" dist/*.vsix dist/SHA256SUMS dist/FILES.sha256 --clobber
           gh release edit "v${{ steps.version.outputs.version }}" --draft=false

@@ -36,10 +36,10 @@ jobs:
     # incident so opaque. Baseline for this job: ~15s.
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version-file: .node-version
       # Use `npm ci`, not `npm install`: the latter re-resolves the dependency
       # tree and intermittently prunes platform-specific optional deps (npm bug
       # npm/cli#4828), which on Linux drops @rolldown/binding-linux-x64-gnu and
@@ -48,7 +48,7 @@ jobs:
         timeout-minutes: 10
       - run: npm test
         timeout-minutes: 10
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: vitest-report
@@ -91,24 +91,21 @@ jobs:
         # drop the macOS pairing (continue-on-error above, MACOS_LEGS in ci).
         os: [ubuntu-latest, macos-26, xcode-27, windows-latest, windows-11-arm]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
-      - run: npm install
-        timeout-minutes: 10
-      # --save-dev so these tools land in devDependencies, not dependencies.
-      # `npm install <pkg>` defaults to --save (dependencies), which would make
-      # vsce a production dep and bundle its whole tree into the packaged vsix.
-      - run: npm install --save-dev @vscode/test-electron @vscode/vsce
+          node-version-file: .node-version
+      # Strictly from the lockfile, with lifecycle scripts off (.npmrc). The
+      # build tools (node-gyp, node-addon-api, vsce, test-electron) are pinned
+      # devDependencies, so nothing here floats to "latest" between runs.
+      - run: npm ci
         timeout-minutes: 10
       - name: Build native modules (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 20
         run: |
-          npm install node-addon-api
           mv binding.gyp.dist binding.gyp
-          npx -y node-gyp@latest rebuild
+          npx --no-install node-gyp rebuild
           mkdir -p native/prebuilt
           cp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}.node
           mv binding.gyp binding.gyp.dist
@@ -117,7 +114,7 @@ jobs:
       # rebuilding it in a separate job.
       - name: Upload native module
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: prebuilt-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
           path: native/prebuilt/vibrancy-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}.node
@@ -144,7 +141,7 @@ jobs:
       # archives, so a bump costs a partial download rather than the whole set.
       - name: Cache apt archives (Linux)
         if: runner.os == 'Linux'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/apt-archives
           key: apt-desktop-${{ steps.runner-image.outputs.release }}-${{ steps.runner-image.outputs.image }}-${{ hashFiles('.github/linux-desktop-packages.txt') }}
@@ -344,7 +341,7 @@ jobs:
         # Baseline ~5-7m; Windows is consistently the slowest runner here.
         timeout-minutes: 25
         run: npm run test:e2e
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: screenshots-${{ matrix.os }}
@@ -360,24 +357,24 @@ jobs:
     # Baseline ~25s.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version-file: .node-version
       - run: npm ci
       # Overwrite the committed prebuilt binaries with the ones compiled in this
       # run. download-artifact merges all `prebuilt-*` artifacts into one dir.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: prebuilt-*
           merge-multiple: true
           path: native/prebuilt/
-      # Run vsce via npx (resolved from the npm cache, NOT installed into
-      # node_modules/dependencies) so it doesn't bundle its own dependency tree
-      # into the vsix. vsce prunes devDependencies from the package itself.
+      # vsce is a pinned devDependency (see package.json); it leaves
+      # devDependencies out of the package itself. --no-install makes npx fail
+      # instead of fetching anything that is not in the lockfile.
       - name: Package vsix
-        run: npx @vscode/vsce package --out vscode-vibrancy-continued.vsix
-      - uses: actions/upload-artifact@v7
+        run: npx --no-install vsce package --out vscode-vibrancy-continued.vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: vsix
           path: vscode-vibrancy-continued.vsix
@@ -394,7 +391,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # needs.e2e-tests.result is one verdict for the whole matrix, and the
       # macOS legs' continue-on-error makes it `success` even when they failed.
       # So read each leg's own conclusion from the API. A failed lookup fails
@@ -440,7 +437,7 @@ jobs:
             echo "degraded=$degraded"
             echo "summary=$summary"
           } >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: always()
         with:
           name: vitest-report

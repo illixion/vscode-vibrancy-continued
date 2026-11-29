@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Dependencies change through reviewed pull requests, not on a release day.
+  # The cooldown keeps a brand-new version out of a PR for a week, which is
+  # when most hijacked or malicious releases are found and pulled.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+  # Actions are pinned to commit SHAs; this keeps the SHAs current.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

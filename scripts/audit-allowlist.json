@@ -1,0 +1,4 @@
+{
+  "@vscode/vsce-sign@2.1.1": "Dev only (vsce). Its install script downloads the binary that verifies signed extensions; packaging and publishing do not use it and .npmrc turns install scripts off. Reviewed 2026-11-29.",
+  "@secretlint/secretlint-rule-preset-recommend@10.2.2": "Dev only (vsce's secret scan). Deprecated because it moved into secretlint itself; no replacement is needed. Reviewed 2026-11-29."
+}

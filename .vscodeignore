@@ -12,3 +12,11 @@ vitest.config.mjs
 CLAUDE.md
 binding.gyp.dist
 nls-schema.json
+
+# Release tooling (see docs/release-security.md)
+.npmrc
+.node-version
+scripts/audit-lockfile.js
+scripts/audit-allowlist.json
+scripts/vsix-tool.js
+scripts/verify-release.js

@@ -33,7 +33,7 @@ the "Open a pull request" / "Comparing changes" view.
 ## Project notes
 
 - This is a VSCode extension — no build step is required.
-- After changes, run the unit/integration tests: `npm install && npm test`
+- After changes, run the unit/integration tests: `npm ci && npm test`
   (runs `vitest run`).
 - Do **not** run the E2E suite (`npm run test:e2e`) locally; it needs
   platform-specific setup and is handled by CI.

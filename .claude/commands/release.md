@@ -34,6 +34,10 @@ git checkout development && git pull origin development
 
 Run `git log main..development --oneline --no-merges` to get the list of commits in development that are not yet in main. Show this list to the user. If there are no commits, stop — nothing to release.
 
+## 3b. Audit dependencies
+
+Run `npm ci && node scripts/audit-lockfile.js && npm audit --omit=dev --audit-level=high`. Show any finding to the user and stop: the publish workflow runs the same gate and would fail. Fix a too-new version by pinning an older one, see `docs/release-security.md`. Only add to `scripts/audit-allowlist.json` after the user has read what changed.
+
 ## 4. Bump version
 
 Using the bump type resolved from $ARGUMENTS above, bump to a plain SemVer version. **Never** run `npm version prerelease` — it produces a `-0` tag the VS Marketplace rejects.
