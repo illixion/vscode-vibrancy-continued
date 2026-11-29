@@ -132,9 +132,7 @@ Opacity of Vibrancy effect. -1 is theme default, 0 is maximum transparency, and 
 
 #### Background Override (`vscode_vibrancy.backgroundOverride`)
 
-Override the theme's background color for the vibrancy opacity effect. Uses VSCode's built-in color picker. Leave empty to use the theme default.
-
-*color string (e.g. #000000), default is empty*
+Override the theme's background color for the vibrancy effect using VS Code's color picker or a hex value in settings. Vibrancy accepts `#RGB`, `#RGBA`, `#RRGGBB`, and `#RRGGBBAA` and uses only the RGB channels. The effect's opacity comes from `vscode_vibrancy.opacity`. An empty or invalid override uses the theme's background.
 
 #### Custom imports (`vscode_vibrancy.imports`)
 

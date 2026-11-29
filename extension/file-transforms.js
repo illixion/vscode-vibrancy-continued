@@ -1,6 +1,7 @@
 var { pathToFileURL } = require('url');
 var path = require('path');
 var os = require('os');
+const { extractBaseColor } = require('../runtime-pre-esm/color.cjs');
 
 // --- Utility Functions ---
 
@@ -552,24 +553,6 @@ function removeCSPPatch(html) {
 function computeTransparentHex(themeBackground, opacity) {
   const alpha = Math.round(opacity * 255).toString(16).padStart(2, '0');
   return `#${themeBackground}${alpha}`;
-}
-
-/**
- * Extract 6-char hex RGB from a user color value.
- * Handles #RGB, #RRGGBB, #RRGGBBAA (strips alpha), and bare hex strings.
- * Returns null if the value is not a valid hex color.
- * @param {*} value - Color string from user settings
- * @returns {string|null} 6-char hex without # (e.g. "f6f6f6"), or null
- */
-function extractBaseColor(value) {
-  if (typeof value !== 'string') return null;
-  const hex = value.replace(/^#/, '');
-  if (/^[0-9a-fA-F]{6}$/.test(hex)) return hex.toLowerCase();
-  if (/^[0-9a-fA-F]{8}$/.test(hex)) return hex.slice(0, 6).toLowerCase();
-  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
-    return (hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2]).toLowerCase();
-  }
-  return null;
 }
 
 /**

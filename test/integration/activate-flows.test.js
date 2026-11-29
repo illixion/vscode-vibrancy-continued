@@ -180,6 +180,40 @@ describe('Enable', () => {
     expect(colours()).toMatchObject({ 'editor.background': expect.stringMatching(/^#[0-9a-f]{8}$/i) });
   });
 
+  it.each([
+    ['#12345680', '123456'],
+    ['#123', '112233'],
+    ['#AbC0', 'aabbcc'],
+    [' #AbCDEF ', 'abcdef'],
+    ['000000', '000000'],
+    ['#12G8', '1e1e1e'],
+    [123456, '1e1e1e'],
+    [['123456'], '1e1e1e'],
+    [null, '1e1e1e'],
+  ])('uses backgroundOverride %j with the configured opacity', async (override, rgb) => {
+    makeInstall();
+    activate({
+      settings: {
+        'vscode_vibrancy.backgroundOverride': override,
+        'vscode_vibrancy.opacity': 0.25,
+        'workbench.colorCustomizations': { 'sideBar.background': '#45D8' },
+      },
+    });
+
+    await run('extension.installVibrancy');
+
+    expect(colours()).toMatchObject({
+      'editor.background': `#${rgb}40`,
+      'sideBar.background': '#4455dd40',
+    });
+    for (const [key, value] of Object.entries(colours())) {
+      expect(value, key).toMatch(/^#[0-9a-f]{8}$/i);
+    }
+
+    await run('extension.uninstallVibrancy');
+    expect(colours()).toEqual({ 'sideBar.background': '#45D8' });
+  });
+
   it('records what it patched, so the uninstall hook can undo it', async () => {
     const { jsPath, htmlPath } = makeInstall();
     activate();
@@ -200,7 +234,7 @@ describe('Enable', () => {
     await run('extension.installVibrancy');
 
     const runtime = fs.readdirSync(path.join(appDir, 'vscode-vibrancy-runtime-v6'));
-    expect(runtime).toContain('index.cjs');
+    expect(runtime).toEqual(expect.arrayContaining(['index.cjs', 'color.cjs']));
   });
 
   it('refuses a 1.94 install without touching it', async () => {
@@ -995,29 +1029,51 @@ describe('healing a stale settings.json path', () => {
   });
 });
 
+function changeSetting(key, value) {
+  vscode.__state.settings[key] = value;
+  for (const listener of vscode.__state.configListeners) {
+    listener({ affectsConfiguration: (section) => key === section || key.startsWith(`${section}.`) });
+  }
+}
+const reloadPrompts = () => vscode.__state.messages.filter(m => m.message === localize('messages.configupdate'));
+
+describe('background override changes', () => {
+  it('only asks to reload when the effective RGB changes', () => {
+    makeInstall();
+    const key = 'vscode_vibrancy.backgroundOverride';
+    activate({ settings: { [key]: null } });
+
+    changeSetting(key, { invalid: true });
+    changeSetting(key, 123456);
+    expect(reloadPrompts()).toHaveLength(0);
+
+    changeSetting(key, ' #ABc0 ');
+    expect(reloadPrompts()).toHaveLength(1);
+
+    changeSetting(key, '#aabbccFF');
+    changeSetting(key, 'aabbcc');
+    expect(reloadPrompts()).toHaveLength(1);
+
+    changeSetting(key, '');
+    expect(reloadPrompts()).toHaveLength(2);
+  });
+});
+
 describe('the translation draft setting', () => {
   const localize = require('../../extension/i18n');
   afterEach(() => localize.setOverride(null));
 
-  function change(key, value) {
-    vscode.__state.settings[key] = value;
-    for (const listener of vscode.__state.configListeners) {
-      listener({ affectsConfiguration: (section) => key === section || key.startsWith(`${section}.`) });
-    }
-  }
-  const reloadPrompts = () => vscode.__state.messages.filter(m => m.message === localize('messages.configupdate'));
-
   it('does not ask to reload Vibrancy when it changes', () => {
     makeInstall();
     activate();
-    change('vscode_vibrancy.useTranslationDraft', true);
+    changeSetting('vscode_vibrancy.useTranslationDraft', true);
     expect(reloadPrompts()).toEqual([]);
   });
 
   it('still asks when a setting that changes the patch does', () => {
     makeInstall();
     activate();
-    change('vscode_vibrancy.opacity', 0.5);
+    changeSetting('vscode_vibrancy.opacity', 0.5);
     expect(reloadPrompts()).toHaveLength(1);
   });
 
@@ -1029,11 +1085,11 @@ describe('the translation draft setting', () => {
     fs.writeFileSync(path.join(drafts, 'package.nls.xx.json'), JSON.stringify({ 'messages.configupdate': 'Brouillon : recharger ?' }));
     vscode.__state.globalState.set('translation.locale', 'xx');
 
-    change('vscode_vibrancy.useTranslationDraft', true);
-    change('vscode_vibrancy.opacity', 0.5);
+    changeSetting('vscode_vibrancy.useTranslationDraft', true);
+    changeSetting('vscode_vibrancy.opacity', 0.5);
     expect(vscode.__state.messages.map(m => m.message)).toContain('Brouillon : recharger ?');
 
-    change('vscode_vibrancy.useTranslationDraft', false);
+    changeSetting('vscode_vibrancy.useTranslationDraft', false);
     expect(localize('messages.configupdate')).toBe(require('../../package.nls.json')['messages.configupdate']);
   });
 });
