@@ -1,3 +1,12 @@
+# 1.6.4
+
+* Core:
+  * Fix the background override setting when the colour picker writes an alpha value. `#RRGGBBAA`, `#RGB` and `#RGBA` are now accepted, and the alpha is ignored because the effect's opacity comes from `vscode_vibrancy.opacity`. Before, Vibrancy wrote invalid colours such as `#1234568000` into `workbench.colorCustomizations`, and the window background ignored the override (PR [#290](https://github.com/illixion/vscode-vibrancy-continued/pull/290))
+  * Ignore spaces around the override, and fall back to the theme background when it isn't a hex colour
+  * Changing only the alpha of the override no longer asks you to reload, since it produces the same colours
+* Contributors:
+  * [@andretorresdg](https://github.com/andretorresdg)
+
 # 1.6.3
 
 * i18n:
