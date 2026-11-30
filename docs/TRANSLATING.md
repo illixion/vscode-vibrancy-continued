@@ -3,7 +3,8 @@
 Vibrancy has a translation editor built in. You need nothing but VS Code with
 Vibrancy installed: no git, no Node, no files to edit by hand.
 
-Currently translated: English (the source), Japanese (`ja`), Simplified Chinese (`zh-cn`).
+Currently translated: English (the source), Japanese (`ja`), Simplified Chinese (`zh-cn`),
+Traditional Chinese (`zh-tw`), Brazilian Portuguese (`pt-br`).
 
 ## With the translation editor
 
