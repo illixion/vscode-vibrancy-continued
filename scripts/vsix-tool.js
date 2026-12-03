@@ -57,7 +57,15 @@ async function repack(input, output) {
   const entries = (await readEntries(input)).sort((a, b) =>
     rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const { name, data } of entries) {
-    zip.addBuffer(data, name, { mtime, mode: 0o100644, compress: true });
+    zip.addBuffer(data, name, {
+      mtime,
+      mode: 0o100644,
+      compress: true,
+      // Open VSX rejects archives containing any ZIP extra fields.
+      // DOS timestamps provide deterministic modtimes without yazl's
+      // 0x5455 (Info-ZIP extended timestamp) extra field.
+      forceDosTimestamp: true,
+    });
   }
   await new Promise((resolve, reject) => {
     zip.outputStream.pipe(fs.createWriteStream(output)).on('close', resolve).on('error', reject);

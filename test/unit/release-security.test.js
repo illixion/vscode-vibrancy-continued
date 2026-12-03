@@ -4,6 +4,7 @@ const path = require('path');
 const { diffLockfiles, checkPackument } = require('../../scripts/audit-lockfile.js');
 const { repack, sums, compare } = require('../../scripts/vsix-tool.js');
 const yazl = require('yazl');
+const yauzl = require('yauzl');
 
 const REG = 'https://registry.npmjs.org';
 const pkg = (name, version, extra = {}) => ({
@@ -126,6 +127,26 @@ describe('vsix repack', () => {
     await repack(b, path.join(dir, 'b2.vsix'));
     expect(fs.readFileSync(path.join(dir, 'a2.vsix')).equals(fs.readFileSync(path.join(dir, 'b2.vsix')))).toBe(true);
     expect((await sums(path.join(dir, 'a2.vsix'))).length).toBe(4);
+  });
+
+  it('does not add ZIP extra fields that Open VSX rejects', async () => {
+    const input = path.join(dir, 'extra-input.vsix');
+    const output = path.join(dir, 'extra-output.vsix');
+    await makeZip(input, ['extension/a.js'], new Date('2026-11-29T10:00:00Z'));
+    await repack(input, output);
+
+    await new Promise((resolve, reject) => {
+      yauzl.open(output, { lazyEntries: true }, (err, zip) => {
+        if (err) return reject(err);
+        zip.on('error', reject);
+        zip.on('entry', (entry) => {
+          expect((entry.extra || Buffer.alloc(0)).length).toBe(0);
+          zip.readEntry();
+        });
+        zip.on('end', resolve);
+        zip.readEntry();
+      });
+    });
   });
 
   it('reports files that differ between two packages', async () => {
