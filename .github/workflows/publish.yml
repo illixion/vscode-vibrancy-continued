@@ -172,8 +172,8 @@ jobs:
         with:
           name: vscode-vibrancy-continued-v${{ steps.version.outputs.version }}
           path: dist/
-      # Tokens go in through the environment (vsce reads VSCE_PAT, ovsx reads
-      # OVSX_PAT), never on a command line where a process list or log shows them.
+      # VSCE_PAT is the only publishing token held as a secret. Open VSX uses
+      # GitHub Actions OIDC trusted publishing instead.
       - name: Publish extension to VSCE
         if: ${{ !inputs.package_only }}
         env:
@@ -181,9 +181,7 @@ jobs:
         run: npx --no-install vsce publish --packagePath dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
       - name: Publish extension to Open VSX
         if: ${{ !inputs.package_only }}
-        env:
-          OVSX_PAT: ${{ secrets.OPEN_VSX_TOKEN }}
-        run: npx --no-install ovsx publish dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
+        run: npx --no-install ovsx publish dist/*.vsix --trusted-publishing ${{ inputs.prerelease && '--pre-release' || '' }}
       - name: Upload VSIX to GitHub Release and publish
         if: ${{ !inputs.package_only }}
         env:

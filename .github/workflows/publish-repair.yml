@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   repair:
@@ -42,9 +43,7 @@ jobs:
           node scripts/vsix-tool.js sums "dist/vscode-vibrancy-continued-${{ inputs.version }}.vsix" > dist/FILES.sha256
           (cd dist && sha256sum -- *.vsix > SHA256SUMS)
       - name: Publish repaired extension to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OPEN_VSX_TOKEN }}
-        run: npx --no-install ovsx publish dist/*.vsix
+        run: npx --no-install ovsx publish dist/*.vsix --trusted-publishing
       - name: Upload repaired VSIX to GitHub Release and publish
         env:
           GH_TOKEN: ${{ github.token }}

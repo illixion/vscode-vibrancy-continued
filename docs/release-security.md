@@ -18,7 +18,7 @@ dependency from reaching users. Everything here runs in
 | `npm audit signatures` | A package whose registry signature or provenance does not verify. |
 | `scripts/audit-lockfile.js` | Changes since the last release tag that advisories do not cover yet (see below). |
 | Tag check | Publishing from a commit that is not the tagged one. |
-| Tokens through `VSCE_PAT` / `OVSX_PAT` | Tokens appearing on a command line. |
+| Token through `VSCE_PAT` | The VS Marketplace token appearing on a command line. |
 | Native build runs twice and must match; `/Brepro` | A non-deterministic or tampered `vibrancy.node`. |
 | Build attestations (`actions/attest-build-provenance`) | A binary or `.vsix` that GitHub Actions did not build from this repository. The publish job verifies the native modules before packaging. |
 
