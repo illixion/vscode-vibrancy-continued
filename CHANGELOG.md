@@ -1,3 +1,10 @@
+# 1.6.5
+
+* i18n:
+  * Add Brazilian Portuguese (`pt-br`) translation for Vibrancy's settings, commands and messages
+* Contributors:
+  * [@andretorresdg](https://github.com/andretorresdg)
+
 # 1.6.4
 
 * Core:
