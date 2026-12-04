@@ -20,3 +20,4 @@ scripts/audit-lockfile.js
 scripts/audit-allowlist.json
 scripts/vsix-tool.js
 scripts/verify-release.js
+scripts/selfhosted-macos/**
