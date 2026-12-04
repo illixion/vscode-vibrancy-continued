@@ -8,25 +8,25 @@
 #
 #   poll.sh --repo CLONE --state DIR --ci-job PATH --golden BUNDLE --runner VM
 #           [--branches "development main"] [--nightly-branch development] [--nightly-hour-utc 8]
-#           [--pr-repo OWNER/NAME --approvers "login ..." --token-file FILE] [--on-finish COMMAND]... [--keep-days 30] [--dry-run]
+#           [--pr-repo OWNER/NAME --token-file FILE] [--on-finish COMMAND]... [--keep-days 30] [--dry-run]
 #
-# Pull requests (--pr-repo): an open PR is tested only after one of --approvers has an *approving review on its current head
-# commit* (a later push needs a new approval, and a later "changes requested" or dismissal from that person withdraws it), or
-# when its author is an approver and it comes from a branch of the same repository. Reviewing before letting the checks run is
-# the gate: the code under test is whatever that person approved. --token-file holds GITHUB_TOKEN=… (read access to the
-# repository is enough; the same file notify-github-status.sh uses works). PR runs report as branch "pr-NUMBER".
+# Pull requests (--pr-repo): an open PR is tested once GitHub itself lets its workflows run, i.e. when a pull_request workflow run
+# exists for the PR's current head commit and is not waiting for approval (conclusion action_required). So the gate is GitHub's
+# own "Approve and run workflows" for fork PRs; a new push is held again until you approve it; PRs GitHub runs without approval
+# (yours, Dependabot's, earlier contributors') run here too. --token-file holds GITHUB_TOKEN=… (read access to the repository's
+# Actions; the file notify-github-status.sh uses works). PR runs report as branch "pr-NUMBER".
 #
 # --on-finish COMMAND (repeatable) is a reporting hook, run as `COMMAND STATUS SHA BRANCH CHANNEL RESULTS_DIR` with STATUS
 #   pending  a run is starting (RESULTS_DIR is where it will land);
 #   pass, fail, error  a run finished;
 #   pass, fail  also for a commit skipped because its tree was already tested, once per commit, with the earlier run's RESULTS_DIR.
-# Use notify-github-status.sh to post commit statuses and notify-telegram.sh for alerts. poll.sh itself talks only to the remote.
+# Use notify-github-status.sh to post commit statuses. poll.sh itself talks only to the remote.
 # Run it every few minutes from a LaunchAgent (install-poller.sh) in the Mac's GUI session. Run it from a checkout you control:
 # it is the trusted code that decides what runs, never the ref under test.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 repo= state= ci_job= golden= runner= branches="development main" nightly_branch=development nightly_hour=8
-on_finish=() keep_days=30 dry=0 pr_repo= approvers= token_file=
+on_finish=() keep_days=30 dry=0 pr_repo= token_file=
 die() { echo "poll: $*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case $1 in
@@ -41,7 +41,6 @@ while [ $# -gt 0 ]; do
         --on-finish) on_finish+=("${2:-}"); shift 2 ;;
         --keep-days) keep_days=${2:-}; shift 2 ;;
         --pr-repo) pr_repo=${2:-}; shift 2 ;;
-        --approvers) approvers=${2:-}; shift 2 ;;
         --token-file) token_file=${2:-}; shift 2 ;;
         --dry-run) dry=1; shift ;;
         *) die "unknown option $1" ;;
@@ -125,7 +124,7 @@ if [ $((10#$(date -u +%H))) -ge "$nightly_hour" ] && [ -n "$nightly_branch" ]; t
     fi
 fi
 
-# Pull requests approved by an approver on their exact head commit.
+# Pull requests GitHub has released (approved) to run.
 api() {  # PATH: GET from the GitHub API, the token read from the file and passed to curl on stdin
     local token
     token=$(sed -n 's/^GITHUB_TOKEN=//p' "$token_file")
@@ -134,20 +133,15 @@ api() {  # PATH: GET from the GitHub API, the token read from the file and passe
 }
 if [ -n "$pr_repo" ]; then
     command -v jq > /dev/null || die "--pr-repo needs jq"
-    [ -r "$token_file" ] && [ -n "$approvers" ] || die "--pr-repo needs --token-file and --approvers"
+    [ -r "$token_file" ] || die "--pr-repo needs --token-file"
     if prs=$(api "/repos/$pr_repo/pulls?state=open&per_page=100" | jq -r '.[] | [.number, .head.sha, .user.login, (.head.repo.full_name // "")] | @tsv'); then
         while IFS=$'\t' read -r number sha author head_repo; do
             [ -n "$number" ] || continue
-            ok=0
-            case " $approvers " in *" $author "*) [ "$head_repo" = "$pr_repo" ] && ok=1 ;; esac
-            if [ $ok = 0 ]; then
-                reviewers=$(api "/repos/$pr_repo/pulls/$number/reviews?per_page=100" | jq -r --arg sha "$sha" '
-                    group_by(.user.login) | map(map(select(.state != "COMMENTED" and .state != "PENDING")) | sort_by(.submitted_at) | last)
-                    | map(select(. != null and .state == "APPROVED" and .commit_id == $sha)) | .[].user.login') || { log "reviews of PR #$number unavailable"; continue; }
-                for who in $reviewers; do case " $approvers " in *" $who "*) ok=1 ;; esac; done
-            fi
-            [ $ok = 1 ] || continue
-            # Fetch the exact commit the approval covers (a fork's code arrives only now), and make sure it is that commit.
+            # Held by GitHub's approval gate (conclusion action_required) or no run at all: not approved.
+            released=$(api "/repos/$pr_repo/actions/runs?event=pull_request&head_sha=$sha&per_page=30" |
+                jq --arg sha "$sha" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion != "action_required")] | length') || { log "runs of PR #$number unavailable"; continue; }
+            [ "${released:-0}" -gt 0 ] || continue
+            # Fetch the exact commit that was released (a fork's code arrives only now), and make sure it is that commit.
             git -C "$repo" fetch --quiet origin "refs/pull/$number/head" 2> /dev/null && [ "$(git -C "$repo" rev-parse FETCH_HEAD)" = "$sha" ] || { log "PR #$number: cannot fetch ${sha:0:8}"; continue; }
             tree=$(git -C "$repo" rev-parse "$sha^{tree}")
             key="tree-$tree-stable"

@@ -10,7 +10,6 @@ README explains the design and the trust model).
 |---|---|
 | `poll.sh`, `install-poller.sh` | host: the trigger. Polls the remote every few minutes and runs what is new (below) |
 | `notify-github-status.sh` | an `--on-finish` hook that posts each run as a commit status (`macOS / stable`, `macOS / insiders`), pending while it runs; needs a fine-grained token with only "Commit statuses: read and write" on this repo, in a mode-600 file (`GITHUB_TOKEN=`, `GITHUB_REPO=owner/name`) |
-| `notify-telegram.sh` | an `--on-finish` hook that messages a Telegram chat when a run fails |
 | `run.sh` | host: `prepare.sh`, then `ci-job`; one command per run |
 | `prepare.sh` | host, the only networked step: source of an exact commit, Node, `node_modules`, VS Code |
 | `job.sh` | guest: unit tests, then E2E, then copies the reports and screenshots out |
@@ -57,18 +56,16 @@ so look at lockfile changes before running a contributor's ref.
 
 State is plain files under `--state`: `done/` (one line per verdict), `results/<time>-<sha>-<channel>/` (pruned after
 `--keep-days`), `last-run.log`. `--dry-run` shows what would run. `--on-finish "CMD"` (repeatable) calls `CMD STATUS SHA BRANCH CHANNEL
-RESULTS_DIR` with `pending` when a run starts, `pass`/`fail`/`error` when it ends, and `pass`/`fail` once for a commit skipped because its tree was already tested (so a merge commit is not left pending); `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are polled too when you give `--pr-repo OWNER/NAME --approvers "login …" --token-file FILE`: an open PR runs
-only after an approver has an **approving review on its current head commit** (a later push needs a new approval; a later
-"changes requested" or dismissal withdraws it), or when an approver opened it from a branch of the same repository. Reviewing
-first is the gate, so a fork's code never reaches the VM unreviewed. The token file is the one `notify-github-status.sh` uses.
-PR runs report as `pr-NUMBER`; PRs nobody has approved get no status.
+RESULTS_DIR` with `pending` when a run starts, `pass`/`fail`/`error` when it ends, and `pass`/`fail` once for a commit skipped because its tree was already tested (so a merge commit is not left pending): `notify-github-status.sh` is one such hook. Pull requests are polled too when you give `--pr-repo OWNER/NAME --token-file FILE`: an open PR runs once GitHub lets its
+workflows run, meaning a `pull_request` run exists for its head commit that is not waiting for approval (`action_required`).
+That is GitHub's own "Approve and run workflows" gate for fork PRs, per commit, so nothing needs reviewing twice; PRs GitHub runs
+without approval run here too. The token needs read access to Actions (and commit statuses for the reporting hook). PR runs report as `pr-NUMBER`; PRs GitHub is still holding get no status.
 
 ```
 scripts/selfhosted-macos/install-poller.sh --log ~/ci-state/poll.log -- \
     --repo ~/ci-checkout --state ~/ci-state --ci-job PATH/TO/ci-job --golden PATH/TO/ci-golden.vm --runner PATH/TO/apparition-vm \
-    --pr-repo OWNER/NAME --approvers "your-login" --token-file $HOME/.config/vibrancy-ci/github \
-    --on-finish "$PWD/scripts/selfhosted-macos/notify-github-status.sh $HOME/.config/vibrancy-ci/github" \
-    --on-finish "$PWD/scripts/selfhosted-macos/notify-telegram.sh $HOME/.config/vibrancy-ci/telegram"
+    --pr-repo OWNER/NAME --token-file $HOME/.config/vibrancy-ci/github \
+    --on-finish "$PWD/scripts/selfhosted-macos/notify-github-status.sh $HOME/.config/vibrancy-ci/github"
 ```
 
 `--repo` is a clone of the repository with an `origin` (the poller only runs `git fetch` in it). The agent runs in the Mac's
