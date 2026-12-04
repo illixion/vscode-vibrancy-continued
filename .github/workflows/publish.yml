@@ -100,7 +100,7 @@ jobs:
           fi
           cmp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ matrix.arch }}.node
       - name: Attest the native module
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: native/prebuilt/vibrancy-${{ matrix.arch }}.node
       - name: Upload native modules
@@ -164,7 +164,7 @@ jobs:
           (cd dist && sha256sum -- *.vsix > SHA256SUMS)
           cat dist/SHA256SUMS
       - name: Attest the package
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.vsix
       - name: Upload VSIX package as artifact
