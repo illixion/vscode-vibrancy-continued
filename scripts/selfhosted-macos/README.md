@@ -82,7 +82,9 @@ GUI session, so the Mac must be logged in; `install-poller.sh --uninstall` remov
 3. Give the permissions the E2E needs by running a real job in the golden itself (prepare an inbox with `prepare.sh`, then
    `vm run golden.vm --network=off --share-in=INBOX --share-out=OUT`) and clicking Allow: **Screen Recording** (screenshots)
    and **App Management** (the E2E patches the VS Code app), plus Automation for System Events if asked (the wallpaper).
-   They are named "Apparition CI Agent". Quit Terminal and any other app, shut down with "Reopen windows" off, so no window
-   appears in the screenshots.
+   They are named "Apparition CI Agent". Quit Terminal and any other app, make sure none reopens at login (`defaults -currentHost write
+   com.apple.loginwindow TALLogoutSavesState -bool false`), and shut the guest down from the host with
+   `vm control golden.vm shutdown --wait 120` (a clean shutdown; never kill the runner, APFS can lose data), so no window
+   appears in the screenshots. Job VMs run with their window hidden; `vm control CLONE.vm show` brings one up to troubleshoot.
 
 When `.node-version` changes, add its checksum to `node-checksums.txt` and repeat step 2.
