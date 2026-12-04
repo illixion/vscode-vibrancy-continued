@@ -57,12 +57,17 @@ so look at lockfile changes before running a contributor's ref.
 
 State is plain files under `--state`: `done/` (one line per verdict), `results/<time>-<sha>-<channel>/` (pruned after
 `--keep-days`), `last-run.log`. `--dry-run` shows what would run. `--on-finish "CMD"` (repeatable) calls `CMD STATUS SHA BRANCH CHANNEL
-RESULTS_DIR` with `pending` when a run starts, `pass`/`fail`/`error` when it ends, and `pass`/`fail` once for a commit skipped because its tree was already tested (so a merge commit is not left pending); `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are not polled: run
-`run.sh` by hand once you have looked at the change.
+RESULTS_DIR` with `pending` when a run starts, `pass`/`fail`/`error` when it ends, and `pass`/`fail` once for a commit skipped because its tree was already tested (so a merge commit is not left pending); `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are polled too when you give `--pr-repo OWNER/NAME --approvers "login …" --token-file FILE`: an open PR runs
+only after an approver has an **approving review on its current head commit** (a later push needs a new approval; a later
+"changes requested" or dismissal withdraws it), or when an approver opened it from a branch of the same repository. Reviewing
+first is the gate, so a fork's code never reaches the VM unreviewed. The token file is the one `notify-github-status.sh` uses.
+PR runs report as `pr-NUMBER`; PRs nobody has approved get no status.
 
 ```
 scripts/selfhosted-macos/install-poller.sh --log ~/ci-state/poll.log -- \
     --repo ~/ci-checkout --state ~/ci-state --ci-job PATH/TO/ci-job --golden PATH/TO/ci-golden.vm --runner PATH/TO/apparition-vm \
+    --pr-repo OWNER/NAME --approvers "your-login" --token-file $HOME/.config/vibrancy-ci/github \
+    --on-finish "$PWD/scripts/selfhosted-macos/notify-github-status.sh $HOME/.config/vibrancy-ci/github" \
     --on-finish "$PWD/scripts/selfhosted-macos/notify-telegram.sh $HOME/.config/vibrancy-ci/telegram"
 ```
 
