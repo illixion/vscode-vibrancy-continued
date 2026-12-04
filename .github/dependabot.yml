@@ -11,6 +11,17 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    # One PR a week for all minor and patch bumps; a major version still gets
+    # its own PR, so a risky one cannot hold up the safe ones.
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Dev-only, and tied to the native module's ABI: its prebuilt binaries are
+      # built and checked by the release workflow, so a major bump is a decision,
+      # not a weekly chore. Minor and patch updates still come through.
+      - dependency-name: node-addon-api
+        update-types: ["version-update:semver-major"]
   # Actions are pinned to commit SHAs; this keeps the SHAs current.
   - package-ecosystem: github-actions
     directory: /
@@ -19,3 +30,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
