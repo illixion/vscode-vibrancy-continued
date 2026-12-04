@@ -8,6 +8,8 @@ README explains the design and the trust model).
 
 | | |
 |---|---|
+| `poll.sh`, `install-poller.sh` | host: the trigger. Polls the remote every few minutes and runs what is new (below) |
+| `notify-telegram.sh` | an `--on-finish` hook that messages a Telegram chat when a run fails |
 | `run.sh` | host: `prepare.sh`, then `ci-job`; one command per run |
 | `prepare.sh` | host, the only networked step: source of an exact commit, Node, `node_modules`, VS Code |
 | `job.sh` | guest: unit tests, then E2E, then copies the reports and screenshots out |
@@ -40,6 +42,31 @@ volume. For a pull request: `git fetch origin pull/N/head` and pass `--ref FETCH
 account, and `job.sh` is copied from here into the VM, never from the commit being tested. A pull request that changes
 `package-lock.json` makes `npm ci` fetch what it lists on the host (verified, but never executed: lifecycle scripts are off),
 so look at lockfile changes before running a contributor's ref.
+
+## Automatic runs
+
+`poll.sh` replaces the GitHub macOS leg. Each pass fetches the repo and runs:
+
+- **every watched branch's tip** (`--branches`, default `development main`) with the stable VS Code, **unless a commit with the
+  same tree was already tested**. A merge of `development` into `main` has the same content, so `main` is skipped and the
+  log says which commit it matched. Failures count too (the verdict is recorded; a rerun needs `run.sh`), but a run that
+  *errored* (VM trouble, timeout, out-of-date golden) is retried only after an hour.
+- **the nightly**: once a day after 08:00 UTC (`--nightly-hour-utc`, GitHub's old schedule), the `--nightly-branch` tip with
+  the **Insiders** VS Code, resolved on the host to an exact commit.
+
+State is plain files under `--state`: `done/` (one line per verdict), `results/<time>-<sha>-<channel>/` (pruned after
+`--keep-days`), `last-run.log`. `--dry-run` shows what would run. `--on-finish "CMD"` calls `CMD STATUS SHA BRANCH CHANNEL
+RESULTS_DIR` after each run; `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are not polled: run
+`run.sh` by hand once you have looked at the change.
+
+```
+scripts/selfhosted-macos/install-poller.sh --log ~/ci-state/poll.log -- \
+    --repo ~/ci-checkout --state ~/ci-state --ci-job PATH/TO/ci-job --golden PATH/TO/ci-golden.vm --runner PATH/TO/apparition-vm \
+    --on-finish "$PWD/scripts/selfhosted-macos/notify-telegram.sh $HOME/.config/vibrancy-ci/telegram"
+```
+
+`--repo` is a clone of the repository with an `origin` (the poller only runs `git fetch` in it). The agent runs in the Mac's
+GUI session, so the Mac must be logged in; `install-poller.sh --uninstall` removes it.
 
 ## Preparing the golden VM (once, and when Node or macOS changes)
 

@@ -78,9 +78,11 @@ jobs:
         # while running (restored afterwards on macOS/Windows).
         # windows-11-arm is build-only — it compiles the arm64 native module
         # but skips the E2E run; see "Run E2E tests (Windows)" for why.
-        # xcode-27 is GitHub's macOS 27 image (public preview, no SLA): there
-        # is no macos-27 label yet. Switch to macos-27 once it reaches GA.
-        os: [ubuntu-latest, xcode-27, windows-latest, windows-11-arm]
+        # macOS is not here: its E2E needs a real desktop and GitHub's macOS
+        # images were unreliable, so scripts/selfhosted-macos runs the unit
+        # tests and the E2E (stable per branch tip, Insiders nightly) in an
+        # offline VM on a Mac of ours.
+        os: [ubuntu-latest, windows-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -313,11 +315,6 @@ jobs:
         # Baseline ~3m.
         timeout-minutes: 20
         run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24 +extension COMPOSITE +extension RENDER" npm run test:e2e
-      - name: Run E2E tests (macOS)
-        if: runner.os == 'macOS'
-        # Baseline ~3m.
-        timeout-minutes: 20
-        run: npm run test:e2e
       # windows-11-arm builds and uploads the arm64 native module (the package
       # job needs that artifact) but does not run the E2E tests: its runner
       # image boots into the Windows OOBE "Choose privacy settings" wizard,
@@ -377,7 +374,6 @@ jobs:
     runs-on: ubuntu-latest
     # Baseline ~10s.
     timeout-minutes: 10
-    # actions: read lets "Check the macOS legs" list this run's jobs.
     permissions:
       contents: read
     steps:
