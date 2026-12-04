@@ -56,8 +56,9 @@ trap 'rm -rf -- "$lock"' EXIT
 git -C "$repo" fetch --quiet --prune origin || { log "git fetch failed"; exit 1; }
 
 report() {  # STATUS SHA BRANCH CHANNEL RESULTS
-    local hook
-    for hook in ${on_finish[@]+"${on_finish[@]}"}; do $hook "$@" || log "hook failed: $hook"; done
+    local hook rc=0
+    for hook in ${on_finish[@]+"${on_finish[@]}"}; do $hook "$@" || { log "hook failed: $hook"; rc=1; }; done
+    return $rc
 }
 
 # run_tests BRANCH SHA CHANNEL KEY: runs, records the outcome under done/KEY (pass/fail), or under attempts/KEY for an
