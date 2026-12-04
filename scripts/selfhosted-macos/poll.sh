@@ -8,16 +8,19 @@
 #
 #   poll.sh --repo CLONE --state DIR --ci-job PATH --golden BUNDLE --runner VM
 #           [--branches "development main"] [--nightly-branch development] [--nightly-hour-utc 8]
-#           [--on-finish COMMAND] [--keep-days 30] [--dry-run]
+#           [--on-finish COMMAND]... [--keep-days 30] [--dry-run]
 #
-# --on-finish COMMAND runs after each test run as `COMMAND STATUS SHA BRANCH CHANNEL RESULTS_DIR` (STATUS pass, fail or error),
-# to post a commit status or send a message; poll.sh itself talks only to the remote (`git fetch`).
+# --on-finish COMMAND (repeatable) is a reporting hook, run as `COMMAND STATUS SHA BRANCH CHANNEL RESULTS_DIR` with STATUS
+#   pending  a run is starting (RESULTS_DIR is where it will land);
+#   pass, fail, error  a run finished;
+#   pass, fail  also for a commit skipped because its tree was already tested, once per commit, with the earlier run's RESULTS_DIR.
+# Use notify-github-status.sh to post commit statuses and notify-telegram.sh for alerts. poll.sh itself talks only to the remote.
 # Run it every few minutes from a LaunchAgent (install-poller.sh) in the Mac's GUI session. Run it from a checkout you control:
 # it is the trusted code that decides what runs, never the ref under test.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 repo= state= ci_job= golden= runner= branches="development main" nightly_branch=development nightly_hour=8
-on_finish= keep_days=30 dry=0
+on_finish=() keep_days=30 dry=0
 die() { echo "poll: $*" >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case $1 in
@@ -29,7 +32,7 @@ while [ $# -gt 0 ]; do
         --branches) branches=${2:-}; shift 2 ;;
         --nightly-branch) nightly_branch=${2:-}; shift 2 ;;
         --nightly-hour-utc) nightly_hour=${2:-}; shift 2 ;;
-        --on-finish) on_finish=${2:-}; shift 2 ;;
+        --on-finish) on_finish+=("${2:-}"); shift 2 ;;
         --keep-days) keep_days=${2:-}; shift 2 ;;
         --dry-run) dry=1; shift ;;
         *) die "unknown option $1" ;;
@@ -52,12 +55,18 @@ trap 'rm -rf -- "$lock"' EXIT
 
 git -C "$repo" fetch --quiet --prune origin || { log "git fetch failed"; exit 1; }
 
+report() {  # STATUS SHA BRANCH CHANNEL RESULTS
+    local hook
+    for hook in ${on_finish[@]+"${on_finish[@]}"}; do $hook "$@" || log "hook failed: $hook"; done
+}
+
 # run_tests BRANCH SHA CHANNEL KEY: runs, records the outcome under done/KEY (pass/fail), or under attempts/KEY for an
 # infrastructure error (retried after an hour, so a broken VM does not loop every tick).
 run_tests() {
     local branch=$1 sha=$2 channel=$3 key=$4
     local results="$state/results/$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:8}-$channel"
     log "testing $branch ${sha:0:8} ($channel)"
+    [ "$dry" = 1 ] || report pending "$sha" "$branch" "$channel" "$results"
     [ "$dry" = 1 ] && { log "dry run: would test $branch ${sha:0:8} ($channel) -> $results"; return 0; }
     "$here/run.sh" --ci-job "$ci_job" --golden "$golden" --runner "$runner" --state "$state/vm" \
         --repo "$repo" --ref "$sha" --vscode "$channel" --results "$results" > "$state/last-run.log" 2>&1
@@ -72,7 +81,7 @@ run_tests() {
         rm -f "$state/attempts/$key"
         log "$status: $branch ${sha:0:8} ($channel), results in $results"
     fi
-    [ -z "$on_finish" ] || $on_finish "$status" "$sha" "$branch" "$channel" "$results" || log "--on-finish failed"
+    report "$status" "$sha" "$branch" "$channel" "$results"
 }
 
 recently_attempted() {  # KEY: true when an infrastructure error was recorded in the last hour
@@ -85,6 +94,11 @@ for branch in $branches; do
     key="tree-$tree-stable"
     if [ -f "$state/done/$key" ]; then
         log "skip $branch ${sha:0:8}: same content as $(cut -d' ' -f2 "$state/done/$key" | cut -c1-8) ($(cut -d' ' -f1 "$state/done/$key"), $(cut -d' ' -f3 "$state/done/$key"))"
+        # A merge commit must not stay "pending" on GitHub: give it the earlier run's verdict, once.
+        if [ "$dry" != 1 ] && [ ! -f "$state/reported/$sha-stable" ]; then
+            read -r st _ _ _ _ prev < "$state/done/$key"
+            report "$st" "$sha" "$branch" stable "$prev" && { mkdir -p "$state/reported"; : > "$state/reported/$sha-stable"; }
+        fi
         continue
     fi
     recently_attempted "$key" && { log "skip $branch ${sha:0:8}: errored within the last hour"; continue; }

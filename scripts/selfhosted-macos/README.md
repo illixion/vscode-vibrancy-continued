@@ -9,6 +9,7 @@ README explains the design and the trust model).
 | | |
 |---|---|
 | `poll.sh`, `install-poller.sh` | host: the trigger. Polls the remote every few minutes and runs what is new (below) |
+| `notify-github-status.sh` | an `--on-finish` hook that posts each run as a commit status (`macOS / stable`, `macOS / insiders`), pending while it runs; needs a fine-grained token with only "Commit statuses: read and write" on this repo, in a mode-600 file (`GITHUB_TOKEN=`, `GITHUB_REPO=owner/name`) |
 | `notify-telegram.sh` | an `--on-finish` hook that messages a Telegram chat when a run fails |
 | `run.sh` | host: `prepare.sh`, then `ci-job`; one command per run |
 | `prepare.sh` | host, the only networked step: source of an exact commit, Node, `node_modules`, VS Code |
@@ -55,8 +56,8 @@ so look at lockfile changes before running a contributor's ref.
   the **Insiders** VS Code, resolved on the host to an exact commit.
 
 State is plain files under `--state`: `done/` (one line per verdict), `results/<time>-<sha>-<channel>/` (pruned after
-`--keep-days`), `last-run.log`. `--dry-run` shows what would run. `--on-finish "CMD"` calls `CMD STATUS SHA BRANCH CHANNEL
-RESULTS_DIR` after each run; `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are not polled: run
+`--keep-days`), `last-run.log`. `--dry-run` shows what would run. `--on-finish "CMD"` (repeatable) calls `CMD STATUS SHA BRANCH CHANNEL
+RESULTS_DIR` with `pending` when a run starts, `pass`/`fail`/`error` when it ends, and `pass`/`fail` once for a commit skipped because its tree was already tested (so a merge commit is not left pending); `notify-telegram.sh CREDENTIALS_FILE` is one such hook. Pull requests are not polled: run
 `run.sh` by hand once you have looked at the change.
 
 ```
