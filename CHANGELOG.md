@@ -1,3 +1,11 @@
+# 1.6.6
+
+* Core:
+  * Fix uninstalling or disabling Vibrancy leaving blank, indented lines behind in a `settings.json` that uses Windows (CRLF) line endings, which is the default on Windows. Vibrancy's keys are now removed as whole lines, the same as in a file with LF endings (PR [#300](https://github.com/illixion/vscode-vibrancy-continued/pull/300))
+  * Update `fs-extra` to 11.4.1
+* Contributors:
+  * [@andretorresdg](https://github.com/andretorresdg)
+
 # 1.6.5
 
 * i18n:
