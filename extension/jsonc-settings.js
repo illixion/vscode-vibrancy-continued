@@ -141,7 +141,8 @@ function propertyDeletionRange(text, propertyNode) {
 
   let lineEnd = end;
   while (lineEnd < text.length && text[lineEnd] !== '\n') lineEnd += 1;
-  const afterIsBlank = /^[ \t]*$/.test(text.slice(end, lineEnd));
+  // A CRLF file leaves its '\r' in front of the '\n' we stopped at.
+  const afterIsBlank = /^[ \t]*\r?$/.test(text.slice(end, lineEnd));
 
   if (beforeIsBlank && afterIsBlank) {
     return { start: lineStart, end: Math.min(lineEnd + 1, text.length) };

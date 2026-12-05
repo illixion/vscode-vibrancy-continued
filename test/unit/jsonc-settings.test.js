@@ -194,6 +194,27 @@ describe('applySettingsRestore', () => {
 
     expect(text).not.toMatch(/[^\r]\n/);
   });
+
+  it('removes whole lines in CRLF files, leaving no indentation debris', () => {
+    const crlf = [
+      '{',
+      '    "editor.fontSize": 14,',
+      '    "workbench.colorCustomizations": {',
+      '        "sideBar.background": "#1e1e1ecc",',
+      '        "editor.background": "#1e1e1ee6"',
+      '    },',
+      '    "window.controlsStyle": "custom"',
+      '}',
+      '',
+    ].join('\r\n');
+    const { text } = applySettingsRestore(crlf, {
+      colors: { 'sideBar.background': null, 'editor.background': null },
+      settings: { 'window.controlsStyle': null },
+    });
+
+    expect(text).toBe('{\r\n    "editor.fontSize": 14,\r\n}\r\n');
+    expect(parseSettings(text).errors).toEqual([]);
+  });
 });
 
 describe('inserting a restored top-level setting', () => {
