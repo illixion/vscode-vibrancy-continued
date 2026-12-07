@@ -666,8 +666,8 @@ describe('computeTransparentHex', () => {
 
 describe('ALL_VIBRANCY_BG_KEYS', () => {
   it('contains expected number of keys', () => {
-    // 8 transparent + 6 semi-transparent + 5 sticky scroll + 1 minimap + 8 opaque = 28
-    expect(ALL_VIBRANCY_BG_KEYS).toHaveLength(28);
+    // 8 transparent + 6 semi-transparent + 5 sticky scroll + 1 minimap + 9 opaque = 29
+    expect(ALL_VIBRANCY_BG_KEYS).toHaveLength(29);
   });
 
   it('includes key representative keys', () => {
@@ -940,7 +940,19 @@ describe('computeVibrancyColors', () => {
 
     expect(result).not.toHaveProperty('editor.background');
     expect(result).not.toHaveProperty('panel.background');
+    expect(result).not.toHaveProperty('scmGraph.historyItemHoverLabelForeground');
     expect(result['sideBar.background']).toBe('#1e1e1e80');
+  });
+
+  it('derives scmGraph.historyItemHoverLabelForeground from panel.background when unset', () => {
+    const result = computeVibrancyColors({
+      themeBackground: fallback,
+      opacity,
+      originalColors: { 'panel.background': '#252526' },
+    });
+
+    expect(result['panel.background']).toBe('#25252600');
+    expect(result['scmGraph.historyItemHoverLabelForeground']).toBe('#252526e6');
   });
 
   it('lets a theme introduce a key outside the built-in tiers', () => {

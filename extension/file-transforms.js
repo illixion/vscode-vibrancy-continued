@@ -585,7 +585,10 @@ function computeVibrancyColors({ themeBackground, opacity, originalColors = {}, 
     result[key] = computeTransparentHex(base, Math.max(opacity, STICKY_SCROLL_MIN_OPACITY));
   }
   for (const key of OPAQUE_BG_KEYS) {
-    const base = extractBaseColor(originalColors[key]) ?? themeBackground;
+    const fallback = key === 'scmGraph.historyItemHoverLabelForeground'
+      ? (extractBaseColor(originalColors['panel.background']) ?? themeBackground)
+      : themeBackground;
+    const base = extractBaseColor(originalColors[key]) ?? fallback;
     result[key] = computeTransparentHex(base, 0.9);
   }
 
@@ -603,6 +606,14 @@ function computeVibrancyColors({ themeBackground, opacity, originalColors = {}, 
   // responsible for restoring/removing them from the user's settings.
   for (const key of unmanaged) {
     delete result[key];
+  }
+  // When a theme leaves panel.background unmanaged (opaque), VS Code's own
+  // scmGraph.historyItemHoverLabelForeground inheritance already works.
+  if (
+    unmanaged.includes('panel.background') &&
+    !Object.prototype.hasOwnProperty.call(overrides, 'scmGraph.historyItemHoverLabelForeground')
+  ) {
+    delete result['scmGraph.historyItemHoverLabelForeground'];
   }
 
   return result;
@@ -749,6 +760,9 @@ const OPAQUE_BG_KEYS = [
   "notificationCenterHeader.background",
   "menu.background",
   "quickInput.background",
+  // Defaults to panel.background in VS Code; transparent panel.background
+  // makes Source Control Graph ref labels and hover tooltips invisible (#246).
+  "scmGraph.historyItemHoverLabelForeground",
 ];
 
 const ALL_VIBRANCY_BG_KEYS = [
