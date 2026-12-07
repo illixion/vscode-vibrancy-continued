@@ -6,6 +6,7 @@ const { extractBaseColor } = require('./color.cjs');
 const transparencyMethods = require('./methods/index.cjs');
 const createDiagnostics = require('./diagnostics.cjs');
 const { attach: attachWindowButtons } = require('./mac-window-buttons.cjs');
+const { scmGraphContrastCSS } = require('./scm-graph-contrast.cjs');
 
 /**
  * @type {{
@@ -365,6 +366,7 @@ function styleHTML() {
         background: rgba(${backgroundRGB.r},${backgroundRGB.g},${backgroundRGB.b},${opacity}) !important;
       }
       ${themeCSS}
+      ${scmGraphContrastCSS()}
     </style>
     `,
     app.imports.css,
