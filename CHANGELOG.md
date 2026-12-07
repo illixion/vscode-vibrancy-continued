@@ -1,3 +1,12 @@
+# 1.7.0
+
+* Core:
+  * Fix the Source Control Graph's branch and tag badges and their hover pills becoming invisible with a transparent panel background. Vibrancy now sets `scmGraph.historyItemHoverLabelForeground` from the panel background (#246)
+  * Make the text on Source Control Graph badges readable on every ref colour. The badge text is now black or white depending on the badge's background colour, with pure CSS and no injected script (PR [#301](https://github.com/illixion/vscode-vibrancy-continued/pull/301))
+  * Remove the per-theme `scmGraph` workarounds from the bundled theme CSS files
+* Contributors:
+  * [@AkimioJR](https://github.com/AkimioJR)
+
 # 1.6.6
 
 * Core:
