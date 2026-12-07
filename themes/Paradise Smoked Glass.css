@@ -197,10 +197,6 @@ body {
     border-radius: 100px !important;
 }
 
-.label-container .label {
-  color: white !important;
-}
-
 /*
  * VSCode 1.133+ experimental "Modern UI" (workbench.experimental.modernUI) renders the
  * sidebar, panel and auxiliary bar as floating cards and repaints them and the shell
