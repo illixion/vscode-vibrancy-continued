@@ -147,3 +147,9 @@ describe('install path resolution', () => {
     expect(body).toMatch(/installPaths = rebaseInstallPaths\(installPaths,/);
   });
 });
+
+describe('Windows restart script encoding', () => {
+  it('writes vibrancy-node-copy.ps1 with a UTF-8 BOM for PowerShell 5.1', () => {
+    expect(source).toContain("writeFileSync(psPath, '\\uFEFF' + psScript, 'utf-8')");
+  });
+});

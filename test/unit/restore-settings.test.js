@@ -752,3 +752,37 @@ describe('buildDeferredScript', () => {
     expect(script()).not.toMatch(/[^\r]\n/);
   });
 });
+
+describe('Windows script encoding helpers', () => {
+  const { writePowerShellScript, writeVbsScript } = require('../../extension/uninstallHook');
+
+  it('writes PowerShell scripts with a UTF-8 BOM so PowerShell 5.1 decodes Unicode paths', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibrancy-ps1-'));
+    try {
+      const file = path.join(dir, 'cleanup.ps1');
+      const content = "$log = 'C:\\Users\\José_太郎\\cleanup.log'\r\n";
+      writePowerShellScript(file, content);
+
+      const raw = fs.readFileSync(file);
+      expect(raw.subarray(0, 3)).toEqual(Buffer.from([0xEF, 0xBB, 0xBF]));
+      expect(raw.subarray(3).toString('utf-8')).toBe(content);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes VBScript files as UTF-16LE with BOM so wscript.exe handles Unicode', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibrancy-vbs-'));
+    try {
+      const file = path.join(dir, 'notify.vbs');
+      const content = 'MsgBox "Error in C:\\Users\\José_太郎\\settings.json", 16, "Vibrancy Continued"';
+      writeVbsScript(file, content);
+
+      const raw = fs.readFileSync(file);
+      expect(raw.subarray(0, 2)).toEqual(Buffer.from([0xFF, 0xFE]));
+      expect(raw.subarray(2).toString('utf16le')).toBe(content);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

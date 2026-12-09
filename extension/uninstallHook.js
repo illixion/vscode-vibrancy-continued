@@ -314,6 +314,24 @@ function buildDeferredScript({ exeName, nodePath, entry, stageDir, cliCommand, l
     ].join('\r\n');
 }
 
+/**
+ * Write a PowerShell script with a UTF-8 BOM so Windows PowerShell 5.1 decodes
+ * Unicode paths instead of falling back to the system ANSI codepage.
+ */
+function writePowerShellScript(filePath, script) {
+    fsSync.writeFileSync(filePath, '\uFEFF' + script, 'utf-8');
+}
+
+/**
+ * Write a VBScript file as UTF-16LE with BOM so wscript.exe decodes Unicode
+ * paths and messages instead of misinterpreting UTF-8 as the ANSI codepage.
+ */
+function writeVbsScript(filePath, script) {
+    const bom = Buffer.from([0xFF, 0xFE]);
+    const body = Buffer.from(script, 'utf16le');
+    fsSync.writeFileSync(filePath, Buffer.concat([bom, body]));
+}
+
 // Hand the edit to a detached PowerShell script that waits for VSCode to be
 // quit, applies it while nothing holds the file, and reopens VSCode afterwards.
 // See the note at the top of this file for what is and is not established about
@@ -337,7 +355,7 @@ function deferSettingsRestoreWindows(settingsPath, cliCommand, previousCustomiza
     });
 
     const scriptPath = path.join(os.tmpdir(), `vibrancy-cleanup-${Date.now()}.ps1`);
-    fsSync.writeFileSync(scriptPath, psScript, 'utf-8');
+    writePowerShellScript(scriptPath, psScript);
     spawn('powershell.exe', [
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath,
     ], { detached: true, stdio: 'ignore' }).unref();
@@ -348,7 +366,7 @@ function showFatalError(message) {
         try {
             const vbs = `MsgBox "${String(message).replace(/"/g, '""')}", 16, "Vibrancy Continued"`;
             const vbsPath = path.join(os.tmpdir(), `vibrancy-fatal-${Date.now()}.vbs`);
-            fsSync.writeFileSync(vbsPath, vbs);
+            writeVbsScript(vbsPath, vbs);
             execSync(`wscript "${vbsPath}"`, { stdio: 'ignore' });
             try { fsSync.unlinkSync(vbsPath); } catch {}
         } catch {}
@@ -365,6 +383,8 @@ module.exports = {
     buildRestorePlan,
     stageDeferredRestore,
     buildDeferredScript,
+    writePowerShellScript,
+    writeVbsScript,
 };
 
 // Only run uninstall logic when invoked directly as a script (not when required by tests)
@@ -420,7 +440,7 @@ if (require.main === module) (async () => {
         if (process.platform === 'win32') {
             const vbs = `MsgBox "${message.replace(/"/g, '""')}", 64, "${title.replace(/"/g, '""')}"`;
             const vbsPath = path.join(os.tmpdir(), `vibrancy-notify-${Date.now()}.vbs`);
-            fsSync.writeFileSync(vbsPath, vbs);
+            writeVbsScript(vbsPath, vbs);
             execSync(`wscript "${vbsPath}"`, { stdio: 'ignore' });
             try { fsSync.unlinkSync(vbsPath); } catch {}
         } else if (process.platform === 'darwin') {

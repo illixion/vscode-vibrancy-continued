@@ -356,9 +356,11 @@ async function promptRestart(setControlsStyle, globalState) {
           `Copy-Item -Path '${src.replace(/'/g, "''")}' -Destination '${dest.replace(/'/g, "''")}' -Force`
         );
         psCommands.push(`Remove-Item -Path '${os.tmpdir().replace(/'/g, "''")}\\vibrancy-node-copy.ps1' -Force -ErrorAction SilentlyContinue`);
-        const psScript = psCommands.join('\n');
+        const psScript = psCommands.join('\r\n');
         const psPath = path.join(os.tmpdir(), 'vibrancy-node-copy.ps1');
-        require('fs').writeFileSync(psPath, psScript, 'utf-8');
+        // Write with a UTF-8 BOM so Windows PowerShell 5.1 reads Unicode paths
+        // instead of falling back to the system ANSI codepage.
+        require('fs').writeFileSync(psPath, '\uFEFF' + psScript, 'utf-8');
         nodeCopyLines.push(
           `WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ""Start-Process powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File """"${psPath.replace(/"/g, '""')}""""' -Verb RunAs -WindowStyle Hidden -Wait""", 0, True`,
         );
