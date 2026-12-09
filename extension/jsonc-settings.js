@@ -44,6 +44,20 @@ const COLOR_CUSTOMIZATIONS = 'workbench.colorCustomizations';
 // reads happily would mean refusing to clean up a perfectly normal settings.json.
 const PARSE_OPTIONS = { allowTrailingComma: true, disallowComments: false };
 
+const BOM = '\uFEFF';
+
+/**
+ * Split a leading UTF-8 byte order mark off a settings document.
+ *
+ * `fs.readFileSync(path, 'utf-8')` keeps the BOM as a U+FEFF character, and
+ * `jsonc-parser` reports it as an invalid symbol, so a settings.json saved with
+ * a BOM was treated as unreadable. The BOM is put back after editing so the
+ * file's encoding is left as the user had it.
+ */
+function splitBom(text) {
+  return text.startsWith(BOM) ? { bom: BOM, body: text.slice(1) } : { bom: '', body: text };
+}
+
 /**
  * Work out how a settings file is formatted, so edits blend into it.
  *
@@ -90,7 +104,7 @@ function detectFormatting(text) {
  */
 function parseSettings(text) {
   const errors = [];
-  const value = jsonc.parse(typeof text === 'string' ? text : '', errors, PARSE_OPTIONS);
+  const value = jsonc.parse(splitBom(typeof text === 'string' ? text : '').body, errors, PARSE_OPTIONS);
   return { value, errors };
 }
 
@@ -166,7 +180,7 @@ function propertyDeletionRange(text, propertyNode) {
  * @returns {string}
  */
 function editSettings(text, edits, formattingOptions) {
-  const source = typeof text === 'string' ? text : '';
+  const { bom, body: source } = splitBom(typeof text === 'string' ? text : '');
   const options = { formattingOptions: formattingOptions || detectFormatting(source) };
   const tree = jsonc.parseTree(source, [], PARSE_OPTIONS);
 
@@ -213,7 +227,7 @@ function editSettings(text, edits, formattingOptions) {
     result = jsonc.applyEdits(result, jsonc.modify(result, path, value, options));
   }
 
-  return result;
+  return bom + result;
 }
 
 /**
@@ -249,13 +263,13 @@ function isEmptyColorBlock(text) {
  * @returns {{text: string, changed: boolean, errors: Array}} `errors` non-empty means nothing was applied
  */
 function applySettingsRestore(text, plan) {
-  const original = typeof text === 'string' ? text : '';
+  const { bom, body: original } = splitBom(typeof text === 'string' ? text : '');
   const { value, errors } = parseSettings(original);
 
   // Refuse to touch a document we can't read. The regex approach had no way to
   // notice this and would happily edit a truncated file into a worse one.
   if (errors.length > 0) {
-    return { text: original, changed: false, errors };
+    return { text: bom + original, changed: false, errors };
   }
 
   const formatting = detectFormatting(original);
@@ -285,7 +299,7 @@ function applySettingsRestore(text, plan) {
   }
 
   if (edits.length === 0) {
-    return { text: original, changed: false, errors: [] };
+    return { text: bom + original, changed: false, errors: [] };
   }
 
   let result = editSettings(original, edits, formatting);
@@ -299,7 +313,7 @@ function applySettingsRestore(text, plan) {
     result = editSettings(result, [{ path: [COLOR_CUSTOMIZATIONS], value: undefined }], formatting);
   }
 
-  return { text: result, changed: result !== original, errors: [] };
+  return { text: bom + result, changed: result !== original, errors: [] };
 }
 
 module.exports = {

@@ -217,6 +217,43 @@ describe('applySettingsRestore', () => {
   });
 });
 
+describe('settings.json saved with a UTF-8 byte order mark', () => {
+  const body = [
+    '{',
+    '    "editor.fontSize": 14,',
+    '    "workbench.colorCustomizations": {',
+    '        "sideBar.background": "#1e1e1ecc"',
+    '    }',
+    '}',
+    '',
+  ].join('\n');
+
+  it('parses without errors', () => {
+    const { value, errors } = parseSettings('\uFEFF' + body);
+
+    expect(errors).toEqual([]);
+    expect(value['editor.fontSize']).toBe(14);
+    expect(readColorCustomizations('\uFEFF' + body)).toEqual({ 'sideBar.background': '#1e1e1ecc' });
+  });
+
+  it('is restored like any other file and keeps its BOM', () => {
+    const { text, changed, errors } = applySettingsRestore('\uFEFF' + body, {
+      colors: { 'sideBar.background': null },
+    });
+
+    expect(errors).toEqual([]);
+    expect(changed).toBe(true);
+    expect(text).toBe('\uFEFF{\n    "editor.fontSize": 14,\n}\n');
+  });
+
+  it('leaves a BOM-prefixed file with nothing to revert unchanged', () => {
+    const input = '\uFEFF{\n    "editor.fontSize": 14\n}\n';
+    const result = applySettingsRestore(input, { colors: { 'sideBar.background': null } });
+
+    expect(result).toEqual({ text: input, changed: false, errors: [] });
+  });
+});
+
 describe('inserting a restored top-level setting', () => {
   // Asymmetric with the colour keys above, on purpose. A colour key is only
   // touched when it is already present, because writing one into a profile that
