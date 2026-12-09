@@ -1,3 +1,11 @@
+# 1.7.1
+
+* Core:
+  * Fix settings cleanup failing when `settings.json` is saved with a UTF-8 byte order mark (BOM), which is common with some Windows editors (PR [#303](https://github.com/illixion/vscode-vibrancy-continued/pull/303))
+  * Fix elevated file copying during restart and uninstall cleanup failing when your Windows account or home folder name contains non-English characters
+* Contributors:
+  * [@andretorresdg](https://github.com/andretorresdg)
+
 # 1.7.0
 
 * Core:
