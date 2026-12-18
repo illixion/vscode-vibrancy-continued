@@ -18,7 +18,7 @@ dependency from reaching users. Everything here runs in
 | `npm audit signatures` | A package whose registry signature or provenance does not verify. |
 | `scripts/audit-lockfile.js` | Changes since the last release tag that advisories do not cover yet (see below). |
 | Tag check | Publishing from a commit that is not the tagged one. |
-| Token through `VSCE_PAT` | The VS Marketplace token appearing on a command line. |
+| OIDC trusted publishing to the Marketplace and Open VSX (`vsce publish --oidc`, `ovsx publish --trusted-publishing`) | A long-lived publishing token that could leak from the repository or its secrets. Each publish exchanges a short-lived GitHub OIDC token, and the Marketplace policy names this repository, `publish.yml`, and no environment. |
 | Native build runs twice and must match; `/Brepro` | A non-deterministic or tampered `vibrancy.node`. |
 | Build attestations (`actions/attest-build-provenance`) | A binary or `.vsix` that GitHub Actions did not build from this repository. The publish job verifies the native modules before packaging. |
 

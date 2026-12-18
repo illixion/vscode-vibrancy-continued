@@ -172,13 +172,12 @@ jobs:
         with:
           name: vscode-vibrancy-continued-v${{ steps.version.outputs.version }}
           path: dist/
-      # VSCE_PAT is the only publishing token held as a secret. Open VSX uses
-      # GitHub Actions OIDC trusted publishing instead.
+      # Both marketplaces publish with GitHub Actions OIDC trusted publishing, so
+      # no publishing token is stored as a secret. The Marketplace policy
+      # (publisher "illixion") must name this repository and workflow file.
       - name: Publish extension to VSCE
         if: ${{ !inputs.package_only }}
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_TOKEN }}
-        run: npx --no-install vsce publish --packagePath dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
+        run: npx --no-install vsce publish --oidc --packagePath dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
       - name: Publish extension to Open VSX
         if: ${{ !inputs.package_only }}
         run: npx --no-install ovsx publish dist/*.vsix --trusted-publishing ${{ inputs.prerelease && '--pre-release' || '' }}
