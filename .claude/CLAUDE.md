@@ -60,3 +60,13 @@ Do **not** run E2E tests (`npm run test:e2e`) locally — they require platform-
 
 - `main` — Release branch
 - `development` — Active development branch
+
+## Release runs: watch them with `gh`, never hand off a URL
+
+Whenever a release or publish run starts (`gh workflow run publish.yml`, the `/release` command, or any run of `publish.yml`), watch it to the end yourself with `gh` in the same turn. Do not say "it's started, watch it at <URL>".
+
+- Find the run: `gh run list --workflow publish.yml --limit 3`, then take the newest id.
+- Wait for it: `gh run watch <id> --exit-status` in the foreground, with a Bash timeout longer than the run's usual duration (a publish run takes about 10 to 20 minutes).
+- On failure, read the failing step: `gh run view <id> --log-failed`, then say which step failed and why.
+- Check the Marketplace and Open VSX steps by name in `gh run view <id>`, not only the overall status. The VS Marketplace step is the one that uses OIDC trusted publishing (`vsce publish --oidc`); a failure there usually means the Trusted Publishing policy does not match the repository, workflow file or environment.
+- Report the outcome in the reply: the run id, the conclusion, and each publish step's result. Include the run URL only as a reference after the result.
