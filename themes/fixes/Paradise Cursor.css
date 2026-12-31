@@ -65,13 +65,19 @@
     color: var(--semi-opaque-text-secondary) !important;
 }
 
-.monaco-workbench .sidebar > div > div > div:not(.sidebar2-compositeComponent) > div {
-    width: calc(100% - calc(var(--border) * 2)) !important;
-    margin-left: var(--border) !important;
+.monaco-workbench .sidebar .composite-bar-container {
     border-radius: var(--corner) !important;
     border: none !important;
     background-color: var(--semi-opaque) !important;
     backdrop-filter: blur(10px) !important;
+}
+
+.monaco-workbench .pane-composite-part:not(.empty) > .header {
+    border-bottom: none !important;
+}
+
+.monaco-workbench .part.sidebar.left {
+    border-right: none !important;
 }
 
 .monaco-workbench .sidebar > div > div > div:not(.sidebar2-compositeComponent) > div > div:nth-child(2) {
