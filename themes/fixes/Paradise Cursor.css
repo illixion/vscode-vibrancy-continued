@@ -4,12 +4,84 @@
     .part.auxiliarybar .composer-bar.editor,
     .part.auxiliarybar .composer-bar .conversations,
     .part.auxiliarybar .composer-bar .composer-rendered-message,
-    .part.auxiliarybar .composer-bar .composer-pane-controls-feedback {
+    .part.auxiliarybar .composer-bar .composer-pane-controls-feedback,
+    .part.auxiliarybar .editor.embedded-aux-bar-editor {
         background: transparent !important;
     }
 
     .part.auxiliarybar.basepanel {
         border: none !important;
+    }
+
+    .part.auxiliarybar .title.tabs {
+        & > .tabs-and-actions-container > .monaco-scrollable-element {
+            border-right: none !important;
+        }
+
+        .tabs-container {
+            gap: 8px !important;
+            padding-inline-start: 8px;
+
+            & > .tab {
+                .tab-label {
+                    padding-right: 0 !important;
+                }
+
+                &:not(.active):not(.selected) .label-name {
+                    color: var(--semi-opaque-text) !important;
+                }
+
+                .tab-actions {
+                    margin-left: 0 !important;
+                }
+
+                .tab-label {
+                    .label-name,
+                    &::before {
+                        transition: color 0.15s ease-out;
+                    }
+                }
+
+                background-color: transparent !important;
+                border-radius: var(--corner) !important;
+                border: none !important;
+                position: relative;
+                z-index: 1;
+
+                &::after {
+                    content: "";
+                    z-index: -1;
+                    position: absolute;
+                    top: calc(-5px + 30%);
+                    left: calc(-5px + 2%);
+                    width: 96%;
+                    height: 40%;
+                    border-radius: var(--corner);
+                    padding: 5px 5px;
+                    transition: background-color 0.15s ease-out;
+                }
+
+                &:not(.active):not(.selected):hover {
+                    background-color: transparent !important;
+
+                    .tab-label {
+                        .label-name,
+                        &::before {
+                            color: var(--vscode-tab-activeForeground) !important;
+                        }
+                    }
+
+                    /*&::after {
+                        background-color: rgba(105, 182, 237, 0.2) !important;
+                    }*/
+                }
+
+                &.active::after,
+                &.selected::after {
+                    background-color: rgba(105, 182, 237, 0.4) !important;
+                }
+            }
+        }
     }
 
     .part.auxiliarybar .full-input-box {
