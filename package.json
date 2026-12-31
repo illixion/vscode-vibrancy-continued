@@ -2,7 +2,7 @@
   "name": "vscode-vibrancy-continued",
   "displayName": "Vibrancy Continued",
   "description": "Vibrancy Effect for Visual Studio Code",
-  "version": "1.1.69",
+  "version": "1.7.1",
   "publisher": "illixion",
   "author": {
     "email": "illixion@illixion.com",
@@ -10,7 +10,7 @@
     "url": "https://illixion.com"
   },
   "engines": {
-    "vscode": "^1.63.0"
+    "vscode": "^1.95.0"
   },
   "categories": [
     "Other",
@@ -36,7 +36,7 @@
     "color": "#42BFF5"
   },
   "activationEvents": [
-    "*"
+    "onStartupFinished"
   ],
   "main": "./extension/index.js",
   "contributes": {
@@ -64,6 +64,9 @@
           "enum": [
             "auto",
             "acrylic",
+            "acrylic-classic",
+            "mica",
+            "tabbed",
             "transparent",
             "under-window",
             "fullscreen-ui",
@@ -88,6 +91,9 @@
           "enumDescriptions": [
             "%configuration.type.auto.description%",
             "%configuration.type.acrylic.description%",
+            "%configuration.type.acrylic-classic.description%",
+            "%configuration.type.mica.description%",
+            "%configuration.type.tabbed.description%",
             "%configuration.type.transparent.description%",
             "%configuration.type.macos-only.description%",
             "%configuration.type.macos-only.description%",
@@ -113,9 +119,9 @@
         "vscode_vibrancy.opacity": {
           "description": "%configuration.opacity.description%",
           "type": "number",
-          "default": "-1",
-          "minimum": "-1",
-          "maximum": "1"
+          "default": -1,
+          "minimum": -1,
+          "maximum": 1
         },
         "vscode_vibrancy.backgroundOverride": {
           "description": "%configuration.backgroundOverride.description%",
@@ -141,6 +147,7 @@
             "GitHub Dark Default",
             "Paradise Smoked Glass",
             "Paradise Frosted Glass",
+            "Atom One Dark",
             "Custom theme (use imports)"
           ]
         },
@@ -149,7 +156,7 @@
           "type": "boolean",
           "default": false
         },
-        "vscode_vibrancy.preferedDarkTheme": {
+        "vscode_vibrancy.preferredDarkTheme": {
           "type": "string",
           "default": "Default Dark",
           "enum": [
@@ -166,10 +173,11 @@
             "GitHub Dark Default",
             "Paradise Smoked Glass",
             "Paradise Frosted Glass",
+            "Atom One Dark",
             "Custom theme (use imports)"
           ]
         },
-        "vscode_vibrancy.preferedLightTheme": {
+        "vscode_vibrancy.preferredLightTheme": {
           "type": "string",
           "default": "Default Light",
           "enum": [
@@ -186,8 +194,21 @@
             "GitHub Dark Default",
             "Paradise Smoked Glass",
             "Paradise Frosted Glass",
+            "Atom One Dark",
             "Custom theme (use imports)"
           ]
+        },
+        "vscode_vibrancy.preferedDarkTheme": {
+          "type": "string",
+          "default": "Default Dark",
+          "deprecationMessage": "%configuration.preferedDarkTheme.deprecation%",
+          "markdownDeprecationMessage": "%configuration.preferedDarkTheme.deprecation%"
+        },
+        "vscode_vibrancy.preferedLightTheme": {
+          "type": "string",
+          "default": "Default Light",
+          "deprecationMessage": "%configuration.preferedLightTheme.deprecation%",
+          "markdownDeprecationMessage": "%configuration.preferedLightTheme.deprecation%"
         },
         "vscode_vibrancy.imports": {
           "description": "%configuration.imports.description%",
@@ -199,25 +220,83 @@
         "vscode_vibrancy.refreshInterval": {
           "description": "%configuration.refreshInterval.description%",
           "type": "number",
-          "default": "10"
+          "default": 10
         },
         "vscode_vibrancy.preventFlash": {
           "description": "%configuration.preventFlash.description%",
           "type": "boolean",
           "default": true
         },
+        "vscode_vibrancy.windowMode": {
+          "description": "%configuration.windowMode.description%",
+          "type": "string",
+          "enum": [
+            "auto",
+            "framed",
+            "frameless",
+            "frameless-transparent"
+          ],
+          "enumDescriptions": [
+            "%configuration.windowMode.auto%",
+            "%configuration.windowMode.framed%",
+            "%configuration.windowMode.frameless%",
+            "%configuration.windowMode.framelessTransparent%"
+          ],
+          "default": "auto"
+        },
+        "vscode_vibrancy.windowControlsStyle": {
+          "description": "%configuration.windowControlsStyle.description%",
+          "type": "string",
+          "enum": [
+            "auto",
+            "custom",
+            "hidden",
+            "native"
+          ],
+          "enumDescriptions": [
+            "%configuration.windowControlsStyle.auto%",
+            "%configuration.windowControlsStyle.custom%",
+            "%configuration.windowControlsStyle.hidden%",
+            "%configuration.windowControlsStyle.native%"
+          ],
+          "default": "auto"
+        },
         "vscode_vibrancy.forceFramelessWindow": {
           "description": "%configuration.forceFramelessWindow.description%",
           "type": "boolean",
-          "default": false
+          "default": false,
+          "deprecationMessage": "%configuration.forceFramelessWindow.deprecation%",
+          "markdownDeprecationMessage": "%configuration.forceFramelessWindow.deprecation%"
         },
         "vscode_vibrancy.disableFramelessWindow": {
           "description": "%configuration.disableFramelessWindow.description%",
           "type": "boolean",
-          "default": false
+          "default": false,
+          "deprecationMessage": "%configuration.disableFramelessWindow.deprecation%",
+          "markdownDeprecationMessage": "%configuration.disableFramelessWindow.deprecation%"
+        },
+        "vscode_vibrancy.fixChecksums": {
+          "description": "%configuration.fixChecksums.description%",
+          "type": "boolean",
+          "default": true
         },
         "vscode_vibrancy.disableThemeFixes": {
           "description": "%configuration.disableThemeFixes.description%",
+          "type": "boolean",
+          "default": false
+        },
+        "vscode_vibrancy.disableColorCustomizations": {
+          "description": "%configuration.disableColorCustomizations.description%",
+          "type": "boolean",
+          "default": false
+        },
+        "vscode_vibrancy.disableSmoothDragging": {
+          "description": "%configuration.disableSmoothDragging.description%",
+          "type": "boolean",
+          "default": false
+        },
+        "vscode_vibrancy.useTranslationDraft": {
+          "markdownDescription": "%configuration.useTranslationDraft.description%",
           "type": "boolean",
           "default": false
         }
@@ -229,15 +308,24 @@
     "vscode:uninstall": "node ./extension/uninstallHook.js",
     "test": "vitest run",
     "test:unit": "vitest run test/unit",
+    "check:i18n": "node scripts/check-i18n.js",
     "test:integration": "vitest run test/integration",
-    "test:e2e": "node test/e2e/run-e2e.js"
+    "test:e2e": "node test/e2e/run-e2e.js",
+    "bump": "npm version --no-git-tag-version --no-commit"
   },
   "dependencies": {
-    "fs-extra": "^10.1.0",
-    "mz": "^2.7.0"
+    "fs-extra": "11.4.1",
+    "jsonc-parser": "3.3.1",
+    "mz": "2.7.0"
   },
   "devDependencies": {
-    "node-addon-api": "^5.0.0",
-    "vitest": "^4.1.2"
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "node-addon-api": "8.9.2",
+    "node-gyp": "13.1.0",
+    "ovsx": "1.4.0",
+    "vitest": "5.1.2",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   }
 }

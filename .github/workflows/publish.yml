@@ -2,32 +2,66 @@ name: Publish Extension
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Enter version or major/minor/patch/none'
-        required: true
-        default: 'patch'
-      registry:
-        description: 'Enter registry to publish to: vsce, openvsx or both'
-        required: true
-        default: 'both'
-        type: choice
-        options:
-          - vsce
-          - openvsx
-          - both
       prerelease:
         description: "Mark this version as a pre-release"
         type: boolean
         default: false
       package_only:
-        description: "Only build and package (skip publish and version bump)"
+        description: "Only build and package (skip publish)"
         type: boolean
         default: false
 
+# Least-privilege default for GITHUB_TOKEN. Jobs that need more say so at job
+# level. See docs/release-security.md for what each guard is for.
+permissions:
+  contents: read
+
 jobs:
+  # Fail before anything is built if the dependencies look wrong. `npm audit`
+  # only knows reported vulnerabilities; audit-lockfile.js looks at what changed
+  # since the last release (swapped tarballs, new install scripts, brand-new
+  # versions, changed publishers). Accepting a finding is a reviewed commit to
+  # scripts/audit-allowlist.json.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags, to find the previous release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Check the release is built from the tagged commit
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          tagged=$(git rev-parse "refs/tags/v${version}^{commit}")
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::v${version} does not point at this commit (${GITHUB_SHA}). Run the workflow from the tag's commit."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=high
+      - name: Registry signatures and provenance
+        run: npm audit signatures
+      - name: Changes since the last release
+        run: node scripts/audit-lockfile.js
+
   build-native:
+    needs: audit
     runs-on: ${{ matrix.os }}
+    # Explicit caps so a stalled network step can't ride GitHub's 6h ceiling —
+    # the Tests workflow lost a full runner-day to exactly that (run 32232380930).
+    # Baseline for this job: ~3-4m, now with two builds.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
+      # Don't cancel the other arch when one fails — we want to see both results.
+      fail-fast: false
       matrix:
         include:
           - os: windows-2025
@@ -35,87 +69,123 @@ jobs:
           - os: windows-11-arm
             arch: arm64
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
-      - name: Install node-gyp and node-addon-api
-        run: |
-          npm install -g node-gyp
-          npm install node-addon-api
+          node-version-file: .node-version
+      # node-gyp and node-addon-api are pinned devDependencies, so the compiler
+      # driver and headers come from the lockfile. (The windows-2025 image ships
+      # Visual Studio 2026, which needs node-gyp >=12.1.0; see nodejs/node-gyp#3282.)
+      - run: npm ci
       - name: Rename binding.gyp.dist to binding.gyp
         run: mv binding.gyp.dist binding.gyp
         shell: bash
-      - name: Build native modules
-        run: npm run build-win10
-      - name: Copy build output to native/prebuilt
+      # Build twice and require identical bytes. binding.gyp asks the linker for
+      # /Brepro; if something still leaks into the binary (a path, a timestamp)
+      # this fails here, not after a release.
+      - name: Build native module
+        shell: bash
         run: |
+          npx --no-install node-gyp rebuild
           mkdir -p native/prebuilt
           cp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ matrix.arch }}.node
-          cp build/Release/displayconfig.node native/prebuilt/displayconfig-${{ matrix.arch }}.node
-        shell: bash
+          first=$(sha256sum build/Release/vibrancy.node | cut -d' ' -f1)
+          npx --no-install node-gyp rebuild
+          second=$(sha256sum build/Release/vibrancy.node | cut -d' ' -f1)
+          echo "build 1: $first"
+          echo "build 2: $second"
+          if [ "$first" != "$second" ]; then
+            echo "::error::vibrancy.node is not reproducible (two builds differ)"
+            exit 1
+          fi
+          cmp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ matrix.arch }}.node
+      - name: Attest the native module
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: native/prebuilt/vibrancy-${{ matrix.arch }}.node
       - name: Upload native modules
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: native-${{ matrix.arch }}
           path: native/prebuilt/
+          if-no-files-found: error
 
   publish:
-    needs: build-native
+    needs: [audit, build-native]
     runs-on: ubuntu-latest
+    # Baseline ~2-3m. Deliberately not generous: this job pushes to the
+    # Marketplace and Open VSX, so a wedged upload should surface fast.
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
+          node-version-file: .node-version
       - name: Download native modules (x64)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-x64
           path: native/prebuilt/
       - name: Download native modules (arm64)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: native-arm64
           path: native/prebuilt/
-      - name: Install dependencies
-        run: npm install --omit=dev
-      - name: Configure git and clean repo
-        if: ${{ github.event.inputs.version != 'none' && github.event.inputs.package_only != 'true' }}
-        run: |
-          git reset --hard HEAD
-          git config --global user.name "GitHubActions"
-          git config --global user.email "ghactions@illixion.com"
-      - name: Bump version and create git tag
-        if: ${{ github.event.inputs.version != 'none' && github.event.inputs.package_only != 'true' }}
-        run: npm version ${{ github.event.inputs.version }}
-      - name: Package extension
-        run: npx @vscode/vsce package ${{ github.event.inputs.prerelease == 'true' && '--pre-release' || '' }}
-      - name: Upload VSIX package as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: vscode-vibrancy-continued-${{ github.event.inputs.version }}
-          path: "*.vsix"
-      - name: Publish extension to VSCE
-        if: ${{ github.event.inputs.package_only != 'true' && (github.event.inputs.registry == 'vsce' || github.event.inputs.registry == 'both') }}
-        run: npx @vscode/vsce publish -p ${{ secrets.VSCE_TOKEN }} --allow-star-activation --packagePath *.vsix ${{ github.event.inputs.prerelease == 'true' && '--pre-release' || '' }}
-      - name: Publish extension to Open VSX
-        if: ${{ github.event.inputs.package_only != 'true' && (github.event.inputs.registry == 'openvsx' || github.event.inputs.registry == 'both') }}
+      # The attestations were signed by the build jobs of this repository, so a
+      # binary swapped in between the jobs would not verify.
+      - name: Verify native module attestations
         env:
-          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
-        run: npx ovsx publish -p $OPEN_VSX_TOKEN --packagePath *.vsix ${{ github.event.inputs.prerelease == 'true' && '--pre-release' || '' }}
-      - name: Configure SSH key
-        if: ${{ github.event.inputs.version != 'none' && github.event.inputs.package_only != 'true' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_DEPLOY_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
-      - name: Push changes
-        if: ${{ github.event.inputs.version != 'none' && github.event.inputs.package_only != 'true' }}
+          for f in native/prebuilt/*.node; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml"
+          done
+      # Strictly from the lockfile; lifecycle scripts are off (.npmrc). vsce and
+      # ovsx are pinned devDependencies, not fetched with npx at publish time.
+      - run: npm ci
+      - name: Read version from package.json
+        id: version
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Package extension
+        run: npx --no-install vsce package ${{ inputs.prerelease && '--pre-release' || '' }} --out "$RUNNER_TEMP/raw.vsix"
+      # Same files, one fixed timestamp (the commit's), so the .vsix itself
+      # rebuilds to the same bytes. scripts/verify-release.js checks that.
+      - name: Make the package reproducible
         run: |
-          # Extract the branch name from the GITHUB_REF
-          BRANCH_NAME=${GITHUB_REF#refs/heads/}
-          git push --tags origin $BRANCH_NAME
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          mkdir -p dist
+          node scripts/vsix-tool.js repack "$RUNNER_TEMP/raw.vsix" "dist/vscode-vibrancy-continued-${{ steps.version.outputs.version }}.vsix"
+          node scripts/vsix-tool.js sums "dist/vscode-vibrancy-continued-${{ steps.version.outputs.version }}.vsix" > dist/FILES.sha256
+          (cd dist && sha256sum -- *.vsix > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Attest the package
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.vsix
+      - name: Upload VSIX package as artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vscode-vibrancy-continued-v${{ steps.version.outputs.version }}
+          path: dist/
+      # VSCE_PAT is the only publishing token held as a secret. Open VSX uses
+      # GitHub Actions OIDC trusted publishing instead.
+      - name: Publish extension to VSCE
+        if: ${{ !inputs.package_only }}
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_TOKEN }}
+        run: npx --no-install vsce publish --packagePath dist/*.vsix ${{ inputs.prerelease && '--pre-release' || '' }}
+      - name: Publish extension to Open VSX
+        if: ${{ !inputs.package_only }}
+        run: npx --no-install ovsx publish dist/*.vsix --trusted-publishing ${{ inputs.prerelease && '--pre-release' || '' }}
+      - name: Upload VSIX to GitHub Release and publish
+        if: ${{ !inputs.package_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${{ steps.version.outputs.version }}" dist/*.vsix dist/SHA256SUMS dist/FILES.sha256 --clobber
+          gh release edit "v${{ steps.version.outputs.version }}" --draft=false

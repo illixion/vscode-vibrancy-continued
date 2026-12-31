@@ -4,20 +4,67 @@ on:
     branches: [main, development]
   pull_request:
     branches: [main, development]
+  schedule:
+    # Daily at 08:00 UTC — catches VS Code Insiders updates (released ~daily)
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      vscode_version:
+        description: 'VS Code version to test (stable, insiders, or a specific version)'
+        required: false
+        default: 'insiders'
+
+# Least-privilege default for GITHUB_TOKEN; these jobs only read the repo and
+# upload/download workflow artifacts (which don't need write scopes).
+permissions:
+  contents: read
 
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # Every job here carries an explicit cap. Without one, GitHub's only limit
+    # is its 6h hard ceiling — which a stalled apt mirror actually reached (see
+    # "Install desktop tools" below), burning a full runner-day before anyone
+    # noticed.
+    #
+    # Two layers, deliberately ordered: individual steps carry the tight caps
+    # (they fail loudly, naming the step that stalled), and the job cap is the
+    # outer net for the steps left unbounded — checkout, setup-node,
+    # upload-artifact. So each job cap sits just above the sum of its step caps,
+    # letting a step timeout win the race and keep the log legible; a job-level
+    # cancellation reports only "cancelled", which is what made the original
+    # incident so opaque. Baseline for this job: ~15s.
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
-      - run: npm install
+          node-version-file: .node-version
+      # Use `npm ci`, not `npm install`: the latter re-resolves the dependency
+      # tree and intermittently prunes platform-specific optional deps (npm bug
+      # npm/cli#4828), which on Linux drops @rolldown/binding-linux-x64-gnu and
+      # makes vitest fail to start. `npm ci` installs strictly from the lockfile.
+      - run: npm ci
+        timeout-minutes: 10
       - run: npm test
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: vitest-report
+          path: test-results/vitest-report.xml
 
   e2e-tests:
     runs-on: ${{ matrix.os }}
+    # Baseline worst case is windows-latest at ~7m. The cap clears the longest
+    # per-OS chain of step caps below (Linux: 10+10+30+20 = 70m is the extreme
+    # where every step exhausts its own budget) closely enough to stay a real
+    # backstop while letting those step caps fire first. See `tests` above.
+    timeout-minutes: 75
+    env:
+      # Scheduled runs test against Insiders to catch breaking changes early.
+      # Manual dispatch uses the chosen version. Push/PR runs use stable.
+      VSCODE_VERSION: ${{ (github.event_name == 'schedule' && 'insiders') || (github.event_name == 'workflow_dispatch' && inputs.vscode_version) || 'stable' }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,42 +72,398 @@ jobs:
         # replace entries with your self-hosted labels, e.g.:
         #   os: [self-hosted-linux, self-hosted-macos, self-hosted-windows]
         # Self-hosted runners need: Node.js 20+, git, and a desktop session.
-        # On Linux self-hosted: also install imagemagick.
-        os: [ubuntu-latest, macos-latest, windows-11-arm]
+        # On Linux self-hosted: also install the packages listed in
+        # .github/linux-desktop-packages.txt (see "Install desktop tools" below).
+        # Note: the E2E test changes the desktop wallpaper to solid green
+        # while running (restored afterwards on macOS/Windows).
+        # windows-11-arm is build-only — it compiles the arm64 native module
+        # but skips the E2E run; see "Run E2E tests (Windows)" for why.
+        # macOS is not here: its E2E needs a real desktop and GitHub's macOS
+        # images were unreliable, so scripts/selfhosted-macos runs the unit
+        # tests and the E2E (stable per branch tip, Insiders nightly) in an
+        # offline VM on a Mac of ours.
+        os: [ubuntu-latest, windows-latest, windows-11-arm]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
-      - run: npm install
-      - run: npm install @vscode/test-electron @vscode/vsce
+          node-version-file: .node-version
+      # Strictly from the lockfile, with lifecycle scripts off (.npmrc). The
+      # build tools (node-gyp, node-addon-api, vsce, test-electron) are pinned
+      # devDependencies, so nothing here floats to "latest" between runs.
+      - run: npm ci
+        timeout-minutes: 10
       - name: Build native modules (Windows)
         if: runner.os == 'Windows'
+        timeout-minutes: 20
         run: |
-          npm install -g node-gyp
-          npm install node-addon-api
           mv binding.gyp.dist binding.gyp
-          npm run build-win10
+          npx --no-install node-gyp rebuild
           mkdir -p native/prebuilt
           cp build/Release/vibrancy.node native/prebuilt/vibrancy-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}.node
-          cp build/Release/displayconfig.node native/prebuilt/displayconfig-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}.node
           mv binding.gyp binding.gyp.dist
         shell: bash
-      - name: Install screenshot tools (Linux)
+      # Reuse this freshly-compiled binary for the packaged vsix instead of
+      # rebuilding it in a separate job.
+      - name: Upload native module
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prebuilt-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          path: native/prebuilt/vibrancy-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}.node
+      # A cache key cannot read the runner's ambient environment: the `env`
+      # context only exposes variables the workflow itself declares, so
+      # ${{ env.ImageOS }} rendered empty and run 32966466246 keyed on
+      # "apt-desktop---<hash>" — no Ubuntu release in it at all. Surface the
+      # values as step outputs, which can see the environment.
+      - name: Identify runner image (Linux)
+        id: runner-image
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y imagemagick
+        run: |
+          . /etc/os-release
+          echo "release=${VERSION_CODENAME:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "Ubuntu ${VERSION_ID:-?} (${VERSION_CODENAME:-?}), image ${ImageOS:-?}/${ImageVersion:-?}"
+      # GitHub's Actions cache is free and, unlike the Ubuntu mirrors, reliably
+      # fast — so keep the ~24 MB of .debs in it rather than asking Azure for
+      # them on every run. Only the archives are cached, never apt's package
+      # lists: a stale .deb is simply ignored and re-fetched, whereas stale
+      # lists make apt resolve versions that no longer exist in the pool and
+      # 404. The image version is in the key so a runner-image bump refreshes
+      # the cache; restore-keys then fall back to the same release's older
+      # archives, so a bump costs a partial download rather than the whole set.
+      - name: Cache apt archives (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-desktop-${{ steps.runner-image.outputs.release }}-${{ steps.runner-image.outputs.image }}-${{ hashFiles('.github/linux-desktop-packages.txt') }}
+          restore-keys: |
+            apt-desktop-${{ steps.runner-image.outputs.release }}-${{ steps.runner-image.outputs.image }}-
+            apt-desktop-${{ steps.runner-image.outputs.release }}-
+      # imagemagick: screenshots (`import`). picom: the compositor — without it
+      # X11 shows nothing through a transparent window, so this is the one piece
+      # the transparency check cannot do without. openbox: honours
+      # window.newWindowDimensions=maximized. xwallpaper: the green root
+      # backdrop. x11-xserver-utils: xsetroot, an uncomposited last resort.
+      # run-e2e.js starts the WM and compositor itself.
+      #
+      # hsetroot and scrot are gone: both reach libimlib2 -> libspectre1 ->
+      # libgs10, hauling Ghostscript and Type1 fonts onto a runner whose job is
+      # to screenshot a green rectangle. xwallpaper sets the same root-pixmap
+      # atoms in 0.65 MB instead of 43.6, and scrot was only a capture fallback
+      # behind imagemagick's `import`.
+      #
+      # openbox reaches that same chain and is by far the heaviest item here, but
+      # it stays: matchbox-window-manager was tried as a clean 5 MB replacement
+      # and broke the test outright (run 32956453916 — 100% green backdrop, live
+      # CSS beacon, yet 0.0% green through editor and sidebar, because matchbox
+      # forces fullscreen instead of honouring maximize). The payload win isn't
+      # worth an assertion that no longer measures anything.
+      #
+      # Every apt call is wrapped in `timeout(1)` because this exact step once
+      # wedged for six straight hours (run 32232380930): azure.archive.ubuntu.com
+      # went dark, apt fell back to archive.ubuntu.com, stalled mid-fetch of
+      # `noble-security InRelease`, and never printed another line. apt's own
+      # Acquire::*::Timeout did not fire — it only bounds a fully idle socket,
+      # so a mirror trickling bytes keeps apt alive indefinitely. With no
+      # timeout anywhere in this workflow the job ran to GitHub's 6h hard cap.
+      # An external wall-clock kill is the one guard apt cannot defeat.
+      #
+      # `timeout` runs *under* sudo, not the other way round: `timeout sudo ...`
+      # would signal sudo and can leave a root-owned apt orphaned holding the
+      # dpkg lock, which then poisons every retry.
+      #
+      # These tools are mandatory, not decorative — without a compositor and a
+      # green root window the transparency assertion silently checks nothing.
+      # So a mirror outage fails the job loudly rather than skipping ahead.
+      - name: Install desktop tools (Linux)
+        if: runner.os == 'Linux'
+        # Worst case with all retries, mirror switches and backoff is ~28m.
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Single source of truth for the package list; also what the cache key
+          # above hashes, so the list and the cache cannot drift apart.
+          mapfile -t pkgs < <(grep -vE '^[[:space:]]*(#|$)' .github/linux-desktop-packages.txt \
+                              | sed 's/[[:space:]]*#.*//')
+          if [[ ${#pkgs[@]} -eq 0 ]]; then
+            echo "::error::.github/linux-desktop-packages.txt yielded no packages."
+            exit 1
+          fi
+          echo "Packages: ${pkgs[*]}"
+
+          # apt needs a `partial/` subdir inside whatever it uses for archives.
+          APT_ARCHIVES="$HOME/apt-archives"
+          mkdir -p "$APT_ARCHIVES/partial"
+          restored=$(find "$APT_ARCHIVES" -maxdepth 1 -name '*.deb' | wc -l)
+          echo "Restored $restored .deb(s) from the Actions cache."
+
+          # Retries/timeouts for the fetches apt does manage to bound itself.
+          # APT::Sandbox::User=root is deliberate. apt normally drops to the
+          # `_apt` user to download, but the cache has to live somewhere
+          # actions/cache can read — i.e. under $HOME — and `_apt` cannot
+          # traverse into it. apt then downloads as root anyway and merely warns,
+          # so this states the outcome instead of emitting a scary-looking
+          # "unsandboxed as root ... Permission denied" line on every run. The
+          # sandbox buys nothing here: everything else in this step is already
+          # root on a single-tenant throwaway runner.
+          apt_opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20
+                    -o Dir::Cache::archives="$APT_ARCHIVES"
+                    -o APT::Sandbox::User=root)
+
+          # The runner's sources point at a mirrorlist that prefers
+          # azure.archive.ubuntu.com and keeps archive.ubuntu.com only as a
+          # lower-priority entry. apt falls back on outright *failure*, never on
+          # slowness — so when Azure serves at 70 kB/s (see run 32948055478,
+          # where metadata came down at 7 MB/s from the same host while the
+          # package pool crawled) apt just keeps crawling. Deleting the Azure
+          # line forces the canonical archive for the retry.
+          MIRRORLIST=/etc/apt/apt-mirrors.txt
+          mirror_switched=0
+          force_canonical_mirror() {
+            [[ $mirror_switched -eq 1 ]] && return 1
+            [[ -f $MIRRORLIST ]] || return 1
+            grep -q 'azure\.archive\.ubuntu\.com' "$MIRRORLIST" || return 1
+            echo "Dropping the Azure mirror and retrying against archive.ubuntu.com. Mirrorlist was:"
+            sed 's/^/      /' "$MIRRORLIST"
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' "$MIRRORLIST" || true
+            # Only claim the switch once the line is verifiably gone. Marking it
+            # done on a failed rewrite would burn the remaining attempts on the
+            # same slow mirror while reporting that we had moved off it.
+            if grep -q 'azure\.archive\.ubuntu\.com' "$MIRRORLIST"; then
+              echo "::warning::Could not rewrite $MIRRORLIST; still pinned to the Azure mirror."
+              return 1
+            fi
+            mirror_switched=1
+            # apt keys its package lists by resolved URL, so the new mirror has
+            # no metadata yet and `install` could not resolve names without this.
+            sudo timeout --kill-after=30s 150s apt-get update "${apt_opts[@]}" || true
+            return 0
+          }
+
+          # run_apt <description> <attempts> <per-attempt-limit> <command...>
+          run_apt() {
+            local desc=$1 attempts=$2 limit=$3
+            shift 3
+            local rc attempt
+            for (( attempt = 1; attempt <= attempts; attempt++ )); do
+              echo "::group::$desc (attempt $attempt/$attempts, limit $limit)"
+              rc=0
+              sudo timeout --kill-after=30s "$limit" "$@" || rc=$?
+              echo "::endgroup::"
+              if [[ $rc -eq 0 ]]; then
+                echo "$desc succeeded on attempt $attempt/$attempts."
+                return 0
+              fi
+              # 124 = SIGTERM'd at the limit, 137 = needed the SIGKILL follow-up.
+              # Deliberately does NOT claim "stalled": the budget is just as
+              # easily blown by a mirror that streams steadily but far too
+              # slowly, which is what actually happened in run 32948055478. The
+              # apt output in the group above shows which one it was.
+              if [[ $rc -eq 124 || $rc -eq 137 ]]; then
+                echo "$desc exceeded its $limit budget (attempt $attempt/$attempts) — mirror stalled or too slow; see the Get: lines above."
+              else
+                echo "$desc exited $rc (attempt $attempt/$attempts)."
+              fi
+              if [[ $attempt -lt $attempts ]]; then
+                # A killed apt can leave the dpkg lock held or a package
+                # half-configured; clear that so the retry isn't doomed too.
+                sudo timeout 60s dpkg --configure -a || true
+                # Swap mirrors before sleeping: retrying the same slow mirror
+                # with the same budget would just fail the same way.
+                force_canonical_mirror || true
+                sleep $(( attempt * 15 ))
+              fi
+            done
+            echo "::error::$desc failed after $attempts attempts — failing fast instead of hanging the runner."
+            return 1
+          }
+
+          # Fast path: if the restored cache already holds every .deb we need,
+          # --no-download installs from it and touches the network not at all,
+          # which is the entire point of the cache. It is also self-verifying:
+          # apt fails outright rather than quietly fetching if anything is
+          # missing, so this cannot silently degrade into the slow path.
+          echo "::group::install from cache (--no-download, no network)"
+          cache_hit=0
+          sudo timeout --kill-after=30s 180s apt-get install -y --no-download \
+            --no-install-recommends "${apt_opts[@]}" "${pkgs[@]}" && cache_hit=1
+          echo "::endgroup::"
+
+          if [[ $cache_hit -eq 1 ]]; then
+            echo "Installed entirely from the Actions cache — no mirror traffic."
+          else
+            echo "Cache incomplete (or the image's package lists are stale); fetching the remainder."
+            run_apt 'apt-get update' 3 150s apt-get update "${apt_opts[@]}"
+            # At the 70 kB/s seen in run 32948055478, the old 240s budget could
+            # not have finished the download it was given, so the budget is
+            # sized for a slow-but-working mirror rather than an ideal one.
+            run_apt 'apt-get install' 3 360s apt-get install -y --no-install-recommends \
+              "${apt_opts[@]}" "${pkgs[@]}"
+          fi
+
+          # actions/cache runs as the runner user, so hand the archives back to
+          # it or the post-job save finds an unreadable tree.
+          sudo chown -R "$(id -u):$(id -g)" "$APT_ARCHIVES"
+          echo "Cached now: $(find "$APT_ARCHIVES" -maxdepth 1 -name '*.deb' | wc -l) .deb(s)"
+
       - name: Run E2E tests (Linux)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" npm run test:e2e
-      - name: Run E2E tests (macOS)
-        if: runner.os == 'macOS'
-        run: npm run test:e2e
+        # Baseline ~3m.
+        timeout-minutes: 20
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24 +extension COMPOSITE +extension RENDER" npm run test:e2e
+      # windows-11-arm builds and uploads the arm64 native module (the package
+      # job needs that artifact) but does not run the E2E tests: its runner
+      # image boots into the Windows OOBE "Choose privacy settings" wizard,
+      # which owns the screen and can't be minimized, and leaves no initialized
+      # user desktop — SystemParametersInfo reports success but the wallpaper
+      # never paints. Verifying transparency requires capturing the screen
+      # behind the window, so there is nothing usable to capture there. (It
+      # passed historically only because the old capture used PrintWindow,
+      # which renders a window's own content and never sees what covers it.)
       - name: Run E2E tests (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.os != 'windows-11-arm'
+        # Baseline ~5-7m; Windows is consistently the slowest runner here.
+        timeout-minutes: 25
         run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: screenshots-${{ matrix.os }}
           path: test/screenshots/
           if-no-files-found: ignore
+
+  # Assemble the vsix with both freshly-compiled native modules bundled in.
+  # The e2e matrix builds and tests on both Windows x64 and arm64, uploading
+  # each compiled vibrancy.node as a `prebuilt-<arch>` artifact for this job.
+  package:
+    needs: [e2e-tests]
+    runs-on: ubuntu-latest
+    # Baseline ~25s.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: npm ci
+      # Overwrite the committed prebuilt binaries with the ones compiled in this
+      # run. download-artifact merges all `prebuilt-*` artifacts into one dir.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: prebuilt-*
+          merge-multiple: true
+          path: native/prebuilt/
+      # vsce is a pinned devDependency (see package.json); it leaves
+      # devDependencies out of the package itself. --no-install makes npx fail
+      # instead of fetching anything that is not in the lockfile.
+      - name: Package vsix
+        run: npx --no-install vsce package --out vscode-vibrancy-continued.vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vsix
+          path: vscode-vibrancy-continued.vsix
+          if-no-files-found: error
+
+  ci:
+    if: always()
+    needs: [tests, e2e-tests]
+    runs-on: ubuntu-latest
+    # Baseline ~10s.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: always()
+        with:
+          name: vitest-report
+          path: test-results/
+      - uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        if: always()
+        with:
+          name: Vitest Results
+          path: test-results/vitest-report.xml
+          reporter: java-junit
+          list-tests: all
+          list-suites: all
+      # A silent alerting failure is worse than a noisy one: the 6h timeout in
+      # run 32232380930 went unnoticed for ten hours because this step got
+      # HTTP 401 (revoked bot token) and only reported `exit code 22`. So it now
+      # names the cause, retries transient errors, and never exits 0 on failure.
+      - name: Notify Telegram on failure
+        if: always() && (needs.tests.result != 'success' || needs.e2e-tests.result != 'success')
+        timeout-minutes: 5
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          BRANCH: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+          E2E_RESULT: ${{ needs.e2e-tests.result }}
+        run: |
+          set -uo pipefail
+          if [[ -z "$TELEGRAM_BOT_TOKEN" || -z "$TELEGRAM_CHAT_ID" ]]; then
+            echo "::error::Tests failed but TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID are not configured, so nobody was alerted. Set both repository secrets."
+            exit 1
+          fi
+          # `cancelled` is what a job that blew its timeout reports, so call it
+          # out by name rather than leaving a bare status the reader must decode.
+          note=''
+          if [[ "$TESTS_RESULT" == 'cancelled' || "$E2E_RESULT" == 'cancelled' ]]; then
+            note=$'\n(a cancelled job usually means it exceeded its timeout)'
+          fi
+          headline=$'\xE2\x9D\x8C Tests failed in '
+          MESSAGE="$headline$REPO"$'\nBranch: '"$BRANCH"$'\nEvent: '"$EVENT"$'\nUnit: '"$TESTS_RESULT"$'\nE2E: '"$E2E_RESULT""$note"$'\nRun: '"$SERVER_URL/$REPO/actions/runs/$RUN_ID"
+          body="$RUNNER_TEMP/telegram-response.json"
+          for attempt in 1 2 3; do
+            # Truncate first: a connection-level failure can leave the previous
+            # attempt's body in place, which would be reported as this one's.
+            : > "$body"
+            code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 30 \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${MESSAGE}" \
+              --data-urlencode "disable_web_page_preview=true") || code='000'
+            if [[ "$code" == '200' ]]; then
+              echo "Telegram notification delivered on attempt $attempt."
+              exit 0
+            fi
+            # Telegram's error body carries no credentials, and Actions masks
+            # the token anyway, so it is safe to surface verbatim.
+            echo "Attempt $attempt/3 failed (HTTP $code): $(cat "$body" 2>/dev/null)"
+            case "$code" in
+              401|403|404)
+                echo "::error::Telegram rejected the credentials (HTTP $code) — TELEGRAM_BOT_TOKEN is invalid or revoked, or the bot is no longer in chat $TELEGRAM_CHAT_ID. Rotate the secret: until then every CI failure goes unannounced."
+                exit 1
+                ;;
+            esac
+            if [[ $attempt -lt 3 ]]; then
+              sleep $(( attempt * 5 ))
+            fi
+          done
+          echo "::error::Telegram notification failed after 3 attempts (last HTTP $code). This CI failure went unannounced."
+          exit 1
+      # `if: always()` matters: without it, a failing notify step above skips
+      # this one, and the run's authoritative pass/fail verdict never executes.
+      # That is exactly what happened in run 32232380930.
+      - name: Report aggregate result
+        if: always()
+        env:
+          TESTS_RESULT: ${{ needs.tests.result }}
+          E2E_RESULT: ${{ needs.e2e-tests.result }}
+        run: |
+          echo "Unit tests: $TESTS_RESULT"
+          echo "E2E tests: $E2E_RESULT"
+          if [[ "$TESTS_RESULT" != 'success' || "$E2E_RESULT" != 'success' ]]; then
+            echo "::error::One or more test jobs did not succeed (unit=$TESTS_RESULT, e2e=$E2E_RESULT)."
+            exit 1
+          fi
+          echo "All test jobs succeeded."

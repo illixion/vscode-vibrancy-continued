@@ -1,0 +1,234 @@
+:root {
+  --atom-one-dark-base: rgba(27, 32, 39, 0.01) !important;
+  --atom-one-dark-surface: rgba(27, 32, 39, 0.10) !important;
+  --atom-one-dark-surface-strong: rgba(27, 32, 39, 0.08) !important;
+  --atom-one-dark-border: rgba(171, 178, 191, 0.18) !important;
+  --atom-one-dark-selection: rgba(97, 175, 239, 0.24) !important;
+  --atom-one-dark-selection-strong: rgba(198, 120, 221, 0.24) !important;
+}
+
+.monaco-workbench {
+  --vscode-editorGutter-background: var(--atom-one-dark-base) !important;
+}
+
+.scroll-decoration {
+  box-shadow: none !important;
+}
+
+.minimap,
+.editor-scrollable > .decorationsOverviewRuler,
+.monaco-scrollable-element > canvas.decorationsOverviewRuler {
+  opacity: 0.42 !important;
+  background: transparent !important;
+}
+
+.monaco-scrollable-element > .scrollbar {
+  background: transparent !important;
+}
+
+.monaco-editor .monaco-scrollable-element > .scrollbar.horizontal,
+.monaco-editor .monaco-scrollable-element > .scrollbar.horizontal .slider,
+.monaco-editor .monaco-scrollable-element > .scrollbar-corner {
+  background: transparent !important;
+}
+
+.monaco-scrollable-element > .scrollbar > .slider,
+.xterm .xterm-scrollable-element > .scrollbar > .slider {
+  background: rgba(171, 178, 191, 0.22) !important;
+}
+
+.monaco-workbench,
+.monaco-workbench .part,
+.monaco-workbench .part > .title,
+.monaco-workbench .part:not(.modal-editor-part) > .content,
+.monaco-workbench .editor > .content > .one-editor-silo.editor-one,
+.monaco-workbench .part.editor > .content,
+.monaco-editor,
+.monaco-editor .overflow-guard,
+.monaco-editor .inputarea.ime-input,
+.monaco-editor-background,
+.monaco-editor .margin,
+.monaco-list .monaco-list-rows,
+.terminal-outer-container,
+.xterm-viewport,
+.xterm-rows,
+body {
+  background: transparent !important;
+}
+
+.modal-editor-part > .content,
+.modal-editor-part .editor-container {
+  background-color: var(--vscode-quickInput-background) !important;
+}
+
+.editor-group-container > :is(.tabs, .title),
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab,
+.monaco-workbench .part.editor :is(.editor-group-container, .one-editor-silo > .container) > .title,
+.monaco-workbench .part.sidebar,
+.monaco-workbench .part.auxiliarybar,
+.monaco-workbench .part.panel.bottom > .content,
+.monaco-workbench .part.statusbar,
+.monaco-workbench .pane-header,
+.monaco-workbench .part.sidebar > .title,
+.monaco-workbench .part.auxiliarybar > .title,
+.monaco-inputbox,
+.search-view .search-widget .input-box,
+.search-view .search-widget .input-box .monaco-inputbox,
+.extension-editor,
+.preferences-editor > .preferences-header,
+.preferences-editor > .preferences-editors-container.side-by-side-preferences-editor .preferences-header-container {
+  background-color: var(--atom-one-dark-surface) !important;
+}
+
+.monaco-workbench .part.editor > .content,
+.monaco-editor,
+.monaco-editor .inputarea.ime-input,
+.monaco-editor-background {
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-editor .margin,
+.monaco-editor .margin-view-overlays,
+.monaco-editor .margin-view-zones,
+.monaco-editor .glyph-margin {
+  background: var(--atom-one-dark-base) !important;
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-editor .margin .line-numbers,
+.monaco-editor .margin .line-numbers.active-line-number,
+.monaco-editor .margin .current-line-margin,
+.monaco-editor .margin .margin-view-overlays > div {
+  background: var(--atom-one-dark-base) !important;
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-editor .margin .margin-view-overlays,
+.monaco-editor .margin .glyph-margin {
+  background: var(--atom-one-dark-base) !important;
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-workbench .part.editor .margin-view-overlays,
+.monaco-workbench .part.editor .margin-view-overlays > div,
+.monaco-workbench .part.editor .margin-view-zones,
+.monaco-workbench .part.editor .margin-view-zones > div,
+.monaco-workbench .part.editor .glyph-margin,
+.monaco-workbench .part.editor .glyph-margin > div {
+  background: var(--atom-one-dark-base) !important;
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab.active,
+.monaco-workbench:not(.modern-ui-tabs) .part.editor :is(.editor-group-container, .one-editor-silo > .container) > .title .tabs-container > .tab.active {
+  background:
+    linear-gradient(135deg, rgba(97, 175, 239, 0.08), rgba(198, 120, 221, 0.05)),
+    var(--atom-one-dark-surface-strong) !important;
+}
+
+.editor-group-container > :is(.tabs, .title) .monaco-breadcrumbs,
+.monaco-breadcrumbs,
+.monaco-breadcrumbs .breadcrumbs-control {
+  background: var(--atom-one-dark-surface) !important;
+}
+
+.editor-container:not(.modal-editor-part .editor-container),
+.monaco-workbench .part.editor > .content .editor-instance,
+.monaco-workbench .part.editor > .content .monaco-scrollable-element {
+  background-color: var(--atom-one-dark-base) !important;
+}
+
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab {
+  border: none !important;
+}
+
+.monaco-list.settings-toc-tree .monaco-list-row.selected,
+.monaco-list.settings-toc-tree .monaco-list-row.focused {
+  background-color: var(--atom-one-dark-selection) !important;
+}
+
+.monaco-list-row:hover:not(.selected):not(.focused),
+.monaco-list.settings-toc-tree:not(.drop-target) .monaco-list-row:hover:not(.selected):not(.focused) {
+  background-color: rgba(47, 54, 64, 0.28) !important;
+}
+
+.monaco-workbench .part.statusbar,
+.monaco-workbench .part.panel.bottom .composite.title,
+.monaco-inputbox {
+  border-color: var(--atom-one-dark-border) !important;
+}
+
+.monaco-workbench .part.statusbar .statusbar-item,
+.monaco-workbench .part.statusbar .statusbar-item > a,
+.monaco-workbench .part.statusbar .statusbar-item .statusbar-item-label {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+.monaco-workbench .part.statusbar .statusbar-item:hover,
+.monaco-workbench .part.statusbar .statusbar-item:hover > a,
+.monaco-workbench .part.statusbar .statusbar-item:hover .statusbar-item-label,
+.monaco-workbench .part.statusbar .statusbar-item:focus-within,
+.monaco-workbench .part.statusbar .statusbar-item:focus-within > a,
+.monaco-workbench .part.statusbar .statusbar-item:focus-within .statusbar-item-label {
+  background-color: var(--atom-one-dark-selection) !important;
+  background-image: none !important;
+}
+
+.notebookOverlay.notebook-editor,
+.cell-statusbar-container {
+  background: transparent !important;
+}
+
+.monaco-editor .selectionHighlight,
+.monaco-editor .wordHighlight {
+  background-color: var(--atom-one-dark-selection-strong) !important;
+}
+
+/* Sticky scroll takes its surface from editorStickyScroll.background, which
+   vibrancy writes with a legibility floor so the pinned lines don't show the
+   code they overlap (#14, #132, #152, #204). Only the editor background
+   bleeding through from inside the widget needs clearing here — overriding the
+   surface itself would undo that floor. */
+.monaco-editor .sticky-widget .monaco-editor-background {
+  background: transparent !important;
+}
+
+/*
+ * VSCode 1.133+ experimental "Modern UI" (workbench.experimental.modernUI) renders the
+ * sidebar, panel and auxiliary bar as floating cards and repaints them and the shell
+ * backdrop with higher-specificity !important backgrounds (floatingPanels.css), turning
+ * the workbench opaque (#269, #270, #271). Re-assert this theme's backgrounds at the
+ * same specificity; this stylesheet is injected after VSCode's, so it wins the tie.
+ */
+.monaco-workbench.floating-panels,
+.monaco-workbench.floating-panels > .monaco-grid-view,
+.monaco-workbench.floating-panels .part.panel {
+  background: transparent !important;
+}
+
+.monaco-workbench.floating-panels .part.sidebar,
+.monaco-workbench.floating-panels .part.auxiliarybar {
+  background-color: var(--atom-one-dark-surface) !important;
+}
+
+/* Modern UI's companion "style overrides" (.style-override, same experiment) also
+   repaint every pane and pane header with an !important sideBar-background. */
+.monaco-workbench.style-override .monaco-pane-view .pane {
+  background: transparent !important;
+}
+
+.monaco-workbench.style-override .monaco-pane-view .pane > .pane-header {
+  background: var(--atom-one-dark-surface) !important;
+}
+
+/* Surfaces consumed by the shared Modern UI compatibility stylesheet. */
+:root {
+  --vibrancy-tab-strip-background: var(--atom-one-dark-surface);
+  --vibrancy-tab-inactive-background: var(--atom-one-dark-surface);
+  --vibrancy-tab-active-background: var(--atom-one-dark-surface-strong);
+  --vibrancy-sidebar-background: var(--atom-one-dark-surface);
+  --vibrancy-auxiliarybar-background: var(--atom-one-dark-surface);
+  --vibrancy-pane-header-background: var(--atom-one-dark-surface);
+  --vibrancy-tab-active-image: linear-gradient(135deg, rgba(97, 175, 239, 0.08), rgba(198, 120, 221, 0.05));
+}

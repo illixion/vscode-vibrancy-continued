@@ -4,56 +4,95 @@
 .monaco-workbench .titlebar,
 .monaco-workbench .monaco-list-rows,
 .monaco-workbench .pane-header,
+.monaco-workbench .part.sidebar > .title,
 .monaco-workbench .auxiliarybar,
 .monaco-workbench .statusbar,
 body {
   background: transparent !important;
 }
 
-.editor-group-container > .tabs {
+/*
+ * "Outer" means only the chrome around the editor shows vibrancy — the editor pane
+ * itself is meant to stay fully opaque. That used to be true for free, because the
+ * editor part painted its own opaque background regardless of what the workbench
+ * root did. Current VSCode no longer does that, so it now inherits the transparency
+ * set above unless it's reasserted here (same root cause as issue #273).
+ */
+.monaco-workbench .part.editor {
+  background: var(--vscode-editor-background) !important;
+}
+
+.editor-group-container > :is(.tabs, .title) {
   background-color: transparent !important;
 }
 
-.editor-group-container > .tabs .tab {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab {
   background-color: transparent !important;
 }
 
-.editor-group-container > .tabs .tab.active,
-.editor-group-container > .tabs .monaco-breadcrumbs {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab.active,
+.editor-group-container > :is(.tabs, .title) .monaco-breadcrumbs {
   background-color: rgba(26, 27, 38, 0.3) !important;
 }
 
-.monaco-workbench
-  .part.editor
-  > .content
-  > .one-editor-silo
-  > .container
-  > .title
-  .tabs-container
-  > .tab.active {
-  background: transparent !important;
-}
-
-.monaco-workbench .monaco-list-row:hover,
-.monaco-workbench .monaco-list-row.selected {
+.monaco-workbench .monaco-list-row:hover {
   background-color: rgba(26, 27, 38, 0.3) !important;
 }
 
-.editor-group-container > .tabs .tab {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab {
   border: none !important;
-}
-
-.monaco-workbench.fullscreen {
-  background-color: #1a1b26 !important;
 }
 
 .mtk4,.mtk9.mtk10,.mtk11,.mtk12,.mtk14,.mtk18,.mtk20,.mtk22 {
   text-shadow: 0 0 8px, 0 0 2px #000;
 }
 
-.notebookOverlay.notebook-editor,
-.cell-statusbar-container,
-.margin-view-overlays,
+/*
+ * The editor is opaque in this theme, so notebooks and the gutter keep their own
+ * colours. Clearing them only revealed editor.background underneath, which hid a
+ * custom notebook.editorBackground or editorGutter.background (issue #214).
+ */
 .monaco-list-row:hover:not(.selected):not(.focused) {
   background-color: transparent !important;
+}
+
+/*
+ * VSCode 1.133+ experimental "Modern UI" (workbench.experimental.modernUI) renders the
+ * sidebar, panel and auxiliary bar as floating cards and repaints them and the shell
+ * backdrop with higher-specificity !important backgrounds (floatingPanels.css), turning
+ * the workbench opaque (#269, #270, #271). Re-assert this theme's backgrounds at the
+ * same specificity; this stylesheet is injected after VSCode's, so it wins the tie.
+ */
+.monaco-workbench.floating-panels,
+.monaco-workbench.floating-panels > .monaco-grid-view,
+.monaco-workbench.floating-panels .part.sidebar,
+.monaco-workbench.floating-panels .part.auxiliarybar {
+  background: transparent !important;
+}
+
+/* Modern UI's companion "style overrides" (.style-override, same experiment) also
+   repaint every pane and pane header with an !important sideBar-background. */
+.monaco-workbench.style-override .monaco-pane-view .pane,
+.monaco-workbench.style-override .monaco-pane-view .pane > .pane-header {
+  background: transparent !important;
+}
+
+/* The editor, panel and status bar remain opaque in the Outer theme. */
+.monaco-workbench .part.panel {
+  background: var(--vscode-panel-background) !important;
+}
+
+.monaco-workbench .part.statusbar {
+  background: var(--vscode-statusBar-background) !important;
+}
+
+/* Surfaces consumed by the shared Modern UI compatibility stylesheet. */
+:root {
+  --vibrancy-tab-strip-background: transparent;
+  --vibrancy-tab-inactive-background: transparent;
+  --vibrancy-tab-active-background: rgba(26, 27, 38, 0.3);
+  --vibrancy-sidebar-background: transparent;
+  --vibrancy-auxiliarybar-background: transparent;
+  --vibrancy-pane-header-background: transparent;
+  --vibrancy-panel-pane-background: var(--vscode-panel-background);
 }

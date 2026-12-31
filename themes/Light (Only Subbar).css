@@ -3,8 +3,32 @@
 .monaco-workbench .activitybar,
 .monaco-workbench .titlebar,
 .monaco-workbench .monaco-list-rows,
+.monaco-workbench .part.sidebar > .title,
+.monaco-workbench .pane-header,
 body {
   background: transparent !important;
+}
+
+/*
+ * "Only Subbar" means only the title bar, activity bar and side bar show vibrancy —
+ * the editor, status bar and panel are meant to stay fully opaque. That used to be
+ * true for free, because those parts painted their own opaque background regardless
+ * of what the workbench root did. Current VSCode no longer does that, so they now
+ * inherit the transparency set above unless it's reasserted here (issue #273).
+ *
+ * These resolve to opaque colours because the companion .json opts these keys out
+ * of vibrancy's colorCustomizations, so the active colour theme owns them.
+ */
+.monaco-workbench .part.editor {
+  background: var(--vscode-editor-background) !important;
+}
+
+.monaco-workbench .part.statusbar {
+  background: var(--vscode-statusBar-background) !important;
+}
+
+.monaco-workbench .part.panel {
+  background: var(--vscode-panel-background) !important;
 }
 
 .monaco-workbench .activitybar>.content :not(.monaco-menu)>.monaco-action-bar .action-label.codicon {
@@ -19,14 +43,37 @@ body {
   border-left-color: #616161 !important;
 }
 
-.monaco-workbench.fullscreen {
-	background-color: #ffffff !important;
-}
-
-
-.notebookOverlay.notebook-editor,
-.cell-statusbar-container,
-.margin-view-overlays,
+/*
+ * The editor is opaque in this theme, so notebooks and the gutter keep their own
+ * colours. Clearing them only revealed editor.background underneath, which hid a
+ * custom notebook.editorBackground or editorGutter.background (issue #214).
+ */
 .monaco-list-row:hover:not(.selected):not(.focused) {
   background-color: transparent !important;
+}
+
+/*
+ * VSCode 1.133+ experimental "Modern UI" (workbench.experimental.modernUI) renders the
+ * sidebar, panel and auxiliary bar as floating cards and repaints them and the shell
+ * backdrop with higher-specificity !important backgrounds (floatingPanels.css), turning
+ * the workbench opaque (#269, #270, #271). Re-assert this theme's backgrounds at the
+ * same specificity; this stylesheet is injected after VSCode's, so it wins the tie.
+ */
+.monaco-workbench.floating-panels,
+.monaco-workbench.floating-panels > .monaco-grid-view,
+.monaco-workbench.floating-panels .part.sidebar {
+  background: transparent !important;
+}
+
+/* Modern UI's companion "style overrides" (.style-override, same experiment) also
+   repaint every pane and pane header with an !important sideBar-background. */
+.monaco-workbench.style-override .monaco-pane-view .pane,
+.monaco-workbench.style-override .monaco-pane-view .pane > .pane-header {
+  background: transparent !important;
+}
+
+/* Surfaces consumed by the shared Modern UI compatibility stylesheet. */
+:root {
+  --vibrancy-pane-header-background: transparent;
+  --vibrancy-panel-pane-background: var(--vscode-panel-background);
 }

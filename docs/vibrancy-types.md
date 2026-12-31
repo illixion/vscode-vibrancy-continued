@@ -1,6 +1,6 @@
 # Vibrancy Continued Types - Visual Reference
 
-This page showcases how the different `vscode_vibrancy.type` settings will look as of macOS Sequoia 15.5 and Windows 11 24H2. Note that their visual appearance is tied to the current OS and Electron versions, and are subject to change. Acrylic type is only available on Windows, and all other styles are only available on macOS.
+This page showcases how the different `vscode_vibrancy.type` settings will look as of macOS Sequoia 15.5 and Windows 11 24H2. Note that their visual appearance is tied to the current OS and Electron versions, and are subject to change. The Acrylic and Acrylic-Classic types are only available on Windows, and all other styles are only available on macOS.
 
 All screenshots use an opacity value of 0, whereas the default value in most themes is 0.4, you can increase this value to darken the background.
 
@@ -10,6 +10,7 @@ All screenshots use an opacity value of 0, whereas the default value in most the
 |---|---|
 | Auto | <img src="../images/types/auto.png" alt="Auto UI Type" width="1024"> |
 | Acrylic | <img src="../images/types/acrylic.png" alt="Acrylic UI Type" width="1024"> |
+| Acrylic-Classic | <img src="../images/types/acrylic-classic.png" alt="Acrylic-Classic UI Type" width="1024"><br>The same blur without the frosted tint Windows 11 adds to its acrylic material, as acrylic looked before 1.1.80. On Windows 10 it looks the same as Acrylic. |
 | Under-Window | <img src="../images/types/under-window.png" alt="Under-Window UI Type" width="1024"> |
 | Fullscreen-UI | <img src="../images/types/fullscreen-ui.png" alt="Fullscreen-UI UI Type" width="1024"> |
 | Titlebar | <img src="../images/types/titlebar.png" alt="Titlebar UI Type" width="1024"> |
@@ -20,6 +21,23 @@ All screenshots use an opacity value of 0, whereas the default value in most the
 | Header | <img src="../images/types/header.png" alt="Header UI Type" width="1024"> |
 | HUD | <img src="../images/types/hud.png" alt="HUD UI Type" width="1024"> |
 | Tooltip | <img src="../images/types/tooltip.png" alt="Tooltip UI Type" width="1024"> |
+
+# Wallpaper tinting in full screen (macOS)
+
+In native macOS full screen there is no desktop behind the window, so instead of transparency the system applies **wallpaper tinting**: it blends your wallpaper's average color into the vibrancy material. This requires **System Settings → Appearance → "Allow wallpaper tinting in windows"** (on by default); the setting is read at app launch, so restart VSCode after toggling it.
+
+How much tint each material receives varies a lot. Measured per type on macOS 26 in dark mode:
+
+| Tint strength | Types |
+|---|---|
+| Strong | `hud`, `fullscreen-ui`, `menu`, `popover` |
+| Moderate | `under-window`, `sidebar`, `tooltip`, `selection` |
+| Subtle | `titlebar`, `header` |
+| Barely visible | `window`, `content`, `sheet`, `under-page` |
+
+`auto` resolves to `under-window` on macOS for every bundled theme (Tokyo Night Storm (Outer) uses `fullscreen-ui`), so default configurations show a clearly visible tint. If full screen looks flat grey despite tinting being enabled, check whether you've explicitly set one of the barely-visible types.
+
+The deprecated types below also tint when used — they appear to map onto modern materials internally (`appearance-based` renders identically to `under-window`) — but they remain deprecated either way.
 
 # Deprecated types
 

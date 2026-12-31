@@ -12,30 +12,18 @@
 }
 
 .modal-editor-part > .content,
-.modal-editor-part .editor-container {
+.modal-editor-part .editor-container,
+.inline-chat-gutter-menu {
   background-color: var(--vscode-quickInput-background) !important;
 }
 
 .search-view .search-widget .input-box,
 .search-view .search-widget .input-box .monaco-inputbox,
-.monaco-workbench
-  .part.editor
-  > .content
-  > .one-editor-silo
-  > .container
-  > .title
-  .tabs-container
-  > .tab,
 .monaco-editor-background,
 .monaco-editor .margin,
 .monaco-workbench .part:not(.modal-editor-part) > .content,
 .monaco-workbench .editor > .content > .one-editor-silo.editor-one,
-.monaco-workbench
-  .part.editor
-  > .content
-  > .one-editor-silo
-  > .container
-  > .title,
+.monaco-workbench .part.editor :is(.editor-group-container, .one-editor-silo > .container) > .title,
 .monaco-workbench .part > .title,
 .monaco-workbench,
 .monaco-workbench .part,
@@ -44,16 +32,16 @@ body {
   background: transparent !important;
 }
 
-.editor-group-container > .tabs {
+.editor-group-container > :is(.tabs, .title) {
   background-color: transparent !important;
 }
 
-.editor-group-container > .tabs .tab {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab {
   background-color: transparent !important;
 }
 
-.editor-group-container > .tabs .tab.active,
-.editor-group-container > .tabs .monaco-breadcrumbs {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab.active,
+.editor-group-container > :is(.tabs, .title) .monaco-breadcrumbs {
   background-color: rgba(26, 27, 38, 0.3) !important;
 }
 
@@ -87,19 +75,10 @@ body {
 }
 
 .monaco-editor .view-overlays .current-line {
-  border-color: rgba(51, 70, 124, 0.2) !important;
   background-color: rgba(51, 70, 124, 0.2) !important;
 }
 
 .extension-editor,
-.monaco-workbench
-  .part.editor
-  > .content
-  > .one-editor-silo
-  > .container
-  > .title
-  .tabs-container
-  > .tab.active,
 .preferences-editor > .preferences-header,
 .preferences-editor
   > .preferences-editors-container.side-by-side-preferences-editor
@@ -114,7 +93,7 @@ body {
   background-color: rgba(26, 27, 38, 0.2) !important;
 }
 
-.editor-group-container > .tabs .tab {
+.monaco-workbench:not(.modern-ui-tabs) .editor-group-container > :is(.tabs, .title) .tab {
   border: none !important;
 }
 
@@ -122,10 +101,6 @@ body {
 .xterm-viewport,
 .xterm-rows {
   background-color: transparent !important;
-}
-
-.monaco-workbench.fullscreen {
-  background-color: #1a1b26 !important;
 }
 
 .mtk4,.mtk9.mtk10,.mtk11,.mtk12,.mtk14,.mtk18,.mtk20,.mtk22 {
@@ -137,4 +112,39 @@ body {
 .margin-view-overlays,
 .monaco-list-row:hover:not(.selected):not(.focused) {
   background-color: transparent !important;
+}
+
+/*
+ * VSCode 1.133+ experimental "Modern UI" (workbench.experimental.modernUI) renders the
+ * sidebar, panel and auxiliary bar as floating cards and repaints them and the shell
+ * backdrop with higher-specificity !important backgrounds (floatingPanels.css), turning
+ * the workbench opaque (#269, #270, #271). Re-assert this theme's backgrounds at the
+ * same specificity; this stylesheet is injected after VSCode's, so it wins the tie.
+ */
+.monaco-workbench.floating-panels,
+.monaco-workbench.floating-panels > .monaco-grid-view,
+.monaco-workbench.floating-panels .part.auxiliarybar,
+.monaco-workbench.floating-panels .part.panel {
+  background: transparent !important;
+}
+
+.monaco-workbench.floating-panels .part.sidebar {
+  background-color: rgba(26, 27, 38, 0.2) !important;
+}
+
+/* Modern UI's companion "style overrides" (.style-override, same experiment) also
+   repaint every pane and pane header with an !important sideBar-background. */
+.monaco-workbench.style-override .monaco-pane-view .pane,
+.monaco-workbench.style-override .monaco-pane-view .pane > .pane-header {
+  background: transparent !important;
+}
+
+/* Surfaces consumed by the shared Modern UI compatibility stylesheet. */
+:root {
+  --vibrancy-tab-strip-background: transparent;
+  --vibrancy-tab-inactive-background: transparent;
+  --vibrancy-tab-active-background: rgba(26, 27, 38, 0.3);
+  --vibrancy-sidebar-background: rgba(26, 27, 38, 0.2);
+  --vibrancy-auxiliarybar-background: transparent;
+  --vibrancy-pane-header-background: transparent;
 }

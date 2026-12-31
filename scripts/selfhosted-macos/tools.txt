@@ -1,0 +1,2 @@
+# name version sha256 url (the guest's tools; check a new entry against the release's SHA256SUMS before adding it)
+python 3.12.16 0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2 https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz
