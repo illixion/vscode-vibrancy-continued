@@ -1,3 +1,10 @@
+# 1.7.2
+
+* Themes:
+  * Fix the Paradise themes' sidebar styling after a Cursor update, and style the auxiliary bar when the Codex extension isn't installed (PR [#308](https://github.com/illixion/vscode-vibrancy-continued/pull/308))
+* Contributors:
+  * [@nickesc](https://github.com/nickesc)
+
 # 1.7.1
 
 * Core:
